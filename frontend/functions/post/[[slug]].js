@@ -12,7 +12,7 @@ import { renderMarkdown } from '../_markdown.js';
 const DEFAULTS = {
   siteUrl: 'https://example.com',
   apiBase: 'https://api.example.com',
-  siteName: '简单博客',
+  siteName: '站点',
   siteBio: '这里是我的个人博客，记录技术、折腾与生活。'
 };
 

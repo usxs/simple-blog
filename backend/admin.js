@@ -1013,7 +1013,9 @@ var cms = {
       } else if (this.mod === 'comments') {
         var prefix = item.parentId ? ('[回复 @' + (item.parentAuthor || '访客') + '] ') : '';
         title = prefix + (item.author || '匿名') + ': ' + String(item.content || '').slice(0, 18);
-        sub = 'article/' + (item.postId || '-') + '/comments.json · ' + (item.date || '');
+        sub = item.kind === 'moment'
+          ? '瞬间/' + (item.targetId || item.postId || '-') + ' · ' + (item.date || '')
+          : 'article/' + (item.postId || '-') + '/comments.json · ' + (item.date || '');
         var isApproved = item.status === 'approved';
         var replyMark = item.replyContent ? ' · 已回复' : '';
         badgeHtml = '<span class="probe-badge" data-ok="' + (isApproved ? 'true' : 'warn') + '">' + (isApproved ? '已通过' : '待审核') + replyMark + '</span>';
@@ -1078,18 +1080,20 @@ var cms = {
 
       var c = this.currentItem;
       var isApproved = c.status === 'approved';
-      var savedAdminName = localStorage.getItem('cms_reply_author') || c.replyAuthor || '简单博客';
+      var savedAdminName = localStorage.getItem('cms_reply_author') || c.replyAuthor || '站点';
       var parentInfoHtml = c.parentId
         ? '<div>层级类型：<strong>层中层子回复</strong>（回复给 <strong>@' + this.escape(c.parentAuthor || '访客') + '</strong>，父评论 ID：' + this.escape(c.parentId) + '）</div>'
         : '<div>层级类型：<strong>主评论（顶层）</strong></div>';
 
-      document.getElementById('editor-title').textContent = '评论审核与回复';
-      document.getElementById('editing-id').textContent = 'article/' + c.postId + '/comments.json';
+      document.getElementById('editor-title').textContent = c.kind === 'moment' ? '瞬间评论管理' : '评论审核与回复';
+      document.getElementById('editing-id').textContent = c.kind === 'moment'
+        ? 'moments/' + (c.targetId || c.postId) + '/comments.json'
+        : 'article/' + c.postId + '/comments.json';
 
       container.innerHTML =
         '<div class="probe-live-box">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;">' +
-            '<strong>所属文章：' + this.escape(c.postTitle || c.postId) + ' (' + this.escape(c.postId) + ')</strong>' +
+            '<strong>' + (c.kind === 'moment' ? '所属瞬间：' : '所属文章：') + this.escape(c.postTitle || c.postId) + (c.kind === 'moment' ? '' : ' (' + this.escape(c.postId) + ')') + '</strong>' +
             '<span class="probe-badge" data-ok="' + (isApproved ? 'true' : 'warn') + '">' + (isApproved ? '已审核通过（前端展示中）' : '待审核（前端未展示）') + '</span>' +
           '</div>' +
           parentInfoHtml +
@@ -1101,7 +1105,7 @@ var cms = {
         '</div>' +
         '<div class="field">' +
           '<label class="field-label">您的回复昵称（前端将在昵称右侧自动展示黑白认证对勾 ' + getVerifiedBadgeSvg() + '）</label>' +
-          '<input class="field-input" id="field-replyAuthor" type="text" value="' + this.escape(savedAdminName) + '" placeholder="例如：简单博客" />' +
+          '<input class="field-input" id="field-replyAuthor" type="text" value="' + this.escape(savedAdminName) + '" placeholder="例如：站点" />' +
         '</div>' +
         '<div class="field">' +
           '<label class="field-label">站长回复内容（将以缩进子层级展示在该评论下方；留空并保存可清除回复）</label>' +
@@ -1218,7 +1222,7 @@ var cms = {
     if (!this.currentItem) return;
     var authorEl = document.getElementById('field-replyAuthor');
     var contentEl = document.getElementById('field-replyContent');
-    var replyAuthor = authorEl ? authorEl.value.trim() : '简单博客';
+    var replyAuthor = authorEl ? authorEl.value.trim() : '站点';
     var replyContent = contentEl ? contentEl.value.trim() : '';
 
     if (replyAuthor) {
@@ -1229,7 +1233,7 @@ var cms = {
       id: this.currentItem.id,
       postId: this.currentItem.postId,
       status: targetStatus || this.currentItem.status,
-      replyAuthor: replyAuthor || '简单博客',
+      replyAuthor: replyAuthor || '站点',
       replyContent: replyContent
     };
 
@@ -2039,11 +2043,23 @@ var cms = {
     if (okText) this.notify(okText);
   },
 
+  applyAdminBrand: function (site) {
+    var name = String((site && site.name) || '站点').trim() || '站点';
+    document.title = name + ' · 后台管理';
+    var footer = document.getElementById('admin-footer-name');
+    if (footer) footer.textContent = name;
+    var titleEl = document.getElementById('admin-brand-title');
+    if (titleEl) titleEl.textContent = name;
+    var avatar = document.getElementById('admin-avatar');
+    if (avatar) avatar.textContent = String((site && site.avatarText) || Array.from(name)[0] || '站');
+  },
+
   loadSettings: async function () {
     var pkeys = [];
     try {
       var data = await this.api('/api/admin/overview?_t=' + Date.now());
       var site = data.site || {};
+      this.applyAdminBrand(site);
       document.getElementById('site-name').value = site.name || '';
       document.getElementById('site-avatar').value = site.avatarText || '';
       setSidebarAvatar(site.avatarText || site.name || '');
@@ -3007,6 +3023,7 @@ var cms = {
       try {
         var out = await self.api('/api/admin/site', { method: 'POST', body: payload });
         var site = out.site || payload;
+        self.applyAdminBrand(site);
         document.getElementById('site-name').value = site.name;
         document.getElementById('site-avatar').value = site.avatarText;
         setSidebarAvatar(site.avatarText || site.name);

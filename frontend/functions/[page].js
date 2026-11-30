@@ -1,8 +1,8 @@
 // 栏目页元信息注入：支持后台自定义路径（/moments → /diary 等）与栏目改名。
 // 页面结构仍由前端 SPA 渲染（UI 不变），这里只把专属的 title/description/canonical/og 注入 index.html。
 const SITE_URL = 'https://example.com';
-const SITE_NAME = '简单博客';
-const SITE_BIO = '记录技术、折腾与生活。';
+const SITE_NAME = '站点';
+const SITE_BIO = '这里是我的个人博客，记录技术、折腾与生活。';
 const API_BASE = 'https://api.example.com';
 
 const DEFAULT_MODULES = {

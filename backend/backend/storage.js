@@ -466,6 +466,101 @@ function mutatePostComments(postId, mutator) {
 }
 
 // 递归收集某条评论及其所有子孙评论 ID，方便级联删除
+// ---- 瞬间互动：点赞 + 评论（文件存储模式）----
+const MOMENT_THREAD_PREFIX = 'moment__';
+const MOMENT_LIKES_FILE = path.join(ROOT_DIR, 'data', 'moment-likes.json');
+
+function momentThreadId(momentId) {
+  return MOMENT_THREAD_PREFIX + sanitizeId(momentId);
+}
+
+function readMomentLikesStore() {
+  try {
+    const data = JSON.parse(fs.readFileSync(MOMENT_LIKES_FILE, 'utf8'));
+    return data && typeof data === 'object' ? data : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function writeMomentLikesStore(data) {
+  const dir = path.dirname(MOMENT_LIKES_FILE);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  writeFileAtomic(MOMENT_LIKES_FILE, JSON.stringify(data, null, 2));
+}
+
+function momentExists(id) {
+  return fs.existsSync(path.join(MUSINGS_DIR, sanitizeId(id) + '.md'));
+}
+
+function momentCommentsPath(momentId) {
+  return path.join(MUSINGS_DIR, sanitizeId(momentId), 'comments.json');
+}
+
+function readMomentComments(momentId) {
+  try {
+    const file = momentCommentsPath(momentId);
+    if (!fs.existsSync(file)) return [];
+    const arr = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveMomentComments(momentId, commentsList) {
+  const file = momentCommentsPath(momentId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeFileAtomic(file, JSON.stringify(Array.isArray(commentsList) ? commentsList : [], null, 2));
+}
+
+function mutateMomentComments(momentId, mutator) {
+  const safeId = sanitizeId(momentId);
+  return withWriteLock('moment-comments:' + safeId, () => {
+    const list = readMomentComments(safeId);
+    const result = mutator(list) || {};
+    if (result.changed !== false) saveMomentComments(safeId, list);
+    return result;
+  });
+}
+
+function momentLikeCount(momentId) {
+  const store = readMomentLikesStore();
+  const list = store[sanitizeId(momentId)];
+  return Array.isArray(list) ? list.length : 0;
+}
+
+function toggleMomentLike(momentId, visitorId) {
+  const mid = sanitizeId(momentId);
+  const vid = String(visitorId || '').trim().slice(0, 80);
+  if (!momentExists(mid)) return { ok: false, error: '瞬间不存在' };
+  if (!vid) return { ok: false, error: '缺少访客标识' };
+  const store = readMomentLikesStore();
+  const list = Array.isArray(store[mid]) ? store[mid] : [];
+  const idx = list.indexOf(vid);
+  let liked;
+  if (idx >= 0) { list.splice(idx, 1); liked = false; } else { list.push(vid); liked = true; }
+  store[mid] = list;
+  writeMomentLikesStore(store);
+  return { ok: true, liked: liked, likes: list.length };
+}
+
+function readMomentSocial(visitorId) {
+  const vid = String(visitorId || '').trim().slice(0, 80);
+  const store = readMomentLikesStore();
+  const result = Object.create(null);
+  readMusings().forEach((m) => {
+    const likes = Array.isArray(store[m.id]) ? store[m.id] : [];
+    result[m.id] = {
+      likes: likes.length,
+      comments: readMomentComments(m.id).length,
+      liked: Boolean(vid && likes.indexOf(vid) >= 0)
+    };
+  });
+  return result;
+}
+
+
 function collectCascadeIds(commentsList, targetId) {
   const toDelete = new Set([String(targetId)]);
   let added = true;
@@ -499,9 +594,26 @@ function readAllCommentsAcrossArticles() {
         for (let j = 0; j < cmts.length; j++) {
           const c = cmts[j];
           c.postId = postId;
+          c.kind = 'post';
+          c.targetId = postId;
           c.postTitle = titleMap[postId] || postId;
           all.push(c);
         }
+      }
+    }
+    const musings = readMusings();
+    for (let i = 0; i < musings.length; i++) {
+      const m = musings[i];
+      const threadId = momentThreadId(m.id);
+      const cmts = readMomentComments(m.id);
+      const label = String(m.title || excerptOf(m.content || '', 30) || m.id);
+      for (let j = 0; j < cmts.length; j++) {
+        const c = cmts[j];
+        c.postId = threadId;
+        c.kind = 'moment';
+        c.targetId = m.id;
+        c.postTitle = '瞬间 · ' + label;
+        all.push(c);
       }
     }
     return sortNewestFirst(all);
@@ -597,8 +709,16 @@ function deleteItem(mod, id, options) {
     return { ok: true, list: readArticles() };
   }
   if (mod === 'moments') {
-    const filePath = path.join(MUSINGS_DIR, sanitizeId(id) + '.md');
+    const safeId = sanitizeId(id);
+    const filePath = path.join(MUSINGS_DIR, safeId + '.md');
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    const commentDir = path.join(MUSINGS_DIR, safeId);
+    if (fs.existsSync(commentDir)) fs.rmSync(commentDir, { recursive: true, force: true });
+    const likes = readMomentLikesStore();
+    if (Object.prototype.hasOwnProperty.call(likes, safeId)) {
+      delete likes[safeId];
+      writeMomentLikesStore(likes);
+    }
     return { ok: true, list: readMusings() };
   }
   if (mod === 'comments') {
@@ -607,14 +727,23 @@ function deleteItem(mod, id, options) {
       const list = readPostComments(postId);
       const cascade = collectCascadeIds(list, id);
       savePostComments(postId, list.filter(c => !cascade.has(String(c.id))));
-    } else if (fs.existsSync(ARTICLE_DIR)) {
-      fs.readdirSync(ARTICLE_DIR, { withFileTypes: true }).forEach((ent) => {
-        if (!ent.isDirectory()) return;
-        const list = readPostComments(ent.name);
+    } else {
+      if (fs.existsSync(ARTICLE_DIR)) {
+        fs.readdirSync(ARTICLE_DIR, { withFileTypes: true }).forEach((ent) => {
+          if (!ent.isDirectory()) return;
+          const list = readPostComments(ent.name);
+          const cascade = collectCascadeIds(list, id);
+          const next = list.filter(c => !cascade.has(String(c.id)));
+          if (next.length !== list.length) savePostComments(ent.name, next);
+        });
+      }
+      const musings = readMusings();
+      for (let i = 0; i < musings.length; i++) {
+        const list = readMomentComments(musings[i].id);
         const cascade = collectCascadeIds(list, id);
         const next = list.filter(c => !cascade.has(String(c.id)));
-        if (next.length !== list.length) savePostComments(ent.name, next);
-      });
+        if (next.length !== list.length) saveMomentComments(musings[i].id, next);
+      }
     }
     return { ok: true, list: readAllCommentsAcrossArticles() };
   }
@@ -656,6 +785,14 @@ module.exports = {
   writeFileAtomic,
   withWriteLock,
   mutatePostComments,
+  momentThreadId,
+  momentExists,
+  readMomentComments,
+  saveMomentComments,
+  mutateMomentComments,
+  momentLikeCount,
+  toggleMomentLike,
+  readMomentSocial,
   summarizeItem,
   excerptOf,
   searchArticles,

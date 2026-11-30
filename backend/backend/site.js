@@ -148,7 +148,7 @@ function normalizeSocials(stored) {
 }
 
 const DEFAULTS = {
-  name: process.env.SITE_NAME || '简单博客',
+  name: process.env.SITE_NAME || '站点',
   avatarText: process.env.SITE_AVATAR || '',
   title: process.env.SITE_TITLE || '',
   subtitle: process.env.SITE_SUBTITLE || '这里是我的个人博客，记录技术、折腾与生活。',
@@ -273,11 +273,12 @@ function getSite() {
   const stored = readStored();
   const source = Object.keys(stored).length ? stored : {};
   const name = pickText(source.name, DEFAULTS.name, LIMITS.name);
+  const genericTitles = ['站点', '简单博客'];
   const avatarText = pickText(source.avatarText, DEFAULTS.avatarText || name.slice(0, 1), LIMITS.avatarText);
   return {
     name,
     avatarText,
-    title: pickText(source.title, DEFAULTS.title || name, LIMITS.title),
+    title: (() => { const t = pickText(source.title, '', LIMITS.title); return (!t || genericTitles.indexOf(t) >= 0) ? name : t; })(),
     subtitle: pickText(source.subtitle, DEFAULTS.subtitle, LIMITS.subtitle),
     modules: normalizeModules(source.modules),
     order: normalizeOrder(source.order),
@@ -350,10 +351,13 @@ function saveSite(patch) {
     });
   }
 
+  const nextName = pickText(p.name, current.name, LIMITS.name);
+  const genericTitles = ['站点', '简单博客'];
+  const nextTitle = (p.title === undefined && (!current.title || current.title === current.name || genericTitles.indexOf(current.title) >= 0)) ? nextName : pickText(p.title, current.title, LIMITS.title);
   const next = {
-    name: pickText(p.name, current.name, LIMITS.name),
+    name: nextName,
     avatarText: pickText(p.avatarText, current.avatarText, LIMITS.avatarText),
-    title: pickText(p.title, current.title, LIMITS.title),
+    title: nextTitle,
     subtitle: pickText(p.subtitle, current.subtitle, LIMITS.subtitle),
     modules,
     order,

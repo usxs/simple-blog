@@ -3,24 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>简单博客</title>
+  <meta name="site-api-base" content="" />
+  <title>站点</title>
   <!-- SEO：首页默认元信息。文章页/列表页由 Cloudflare Pages Functions 在服务端替换为本页专属元信息。
-       部署前请把下文的「简单博客」/ https://example.com 换成你自己的站点名称与域名
+       站点名称、标题、简介与域名由后台「管理」页维护，前端会通过 /api/site 自动套用
        （functions/ 下的函数会按正则匹配并替换这些标签，无需改动别处）。 -->
   <meta name="description" content="这里是我的个人博客，记录技术、折腾与生活。" />
-  <meta name="author" content="博主" />
-  <link rel="canonical" href="https://example.com/" />
-  <meta property="og:site_name" content="简单博客" />
+  <meta name="author" content="站点" />
+  <link rel="canonical" href="/" />
+  <meta property="og:site_name" content="站点" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="简单博客" />
+  <meta property="og:title" content="站点" />
   <meta property="og:description" content="这里是我的个人博客，记录技术、折腾与生活。" />
-  <meta property="og:url" content="https://example.com/" />
+  <meta property="og:url" content="/" />
   <meta property="og:locale" content="zh_CN" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="简单博客" />
+  <meta name="twitter:title" content="站点" />
   <meta name="twitter:description" content="这里是我的个人博客，记录技术、折腾与生活。" />
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"WebSite","name":"简单博客","url":"https://example.com/","inLanguage":"zh-CN"}
+  {"@context":"https://schema.org","@type":"WebSite","name":"站点","url":"/","inLanguage":"zh-CN"}
   </script>
   <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='7' fill='%23141416'/%3E%3Ctext x='50%25' y='53%25' dominant-baseline='central' text-anchor='middle' fill='%23FFFFFF' font-family='monospace' font-weight='600' font-size='18'%3EM%3C/text%3E%3C/svg%3E" />
   <script>
@@ -75,8 +76,8 @@
   <div class="site-layout">
     <aside id="site-sidebar" aria-label="全站导航">
       <div class="sidebar-profile" onclick="router.go('home');return false">
-        <div class="sidebar-avatar" id="site-avatar">S</div>
-        <div class="sidebar-name" id="site-name">简单博客</div>
+        <div class="sidebar-avatar" id="site-avatar" data-site-avatar>站</div>
+        <div class="sidebar-name" id="site-name" data-site-name>站点</div>
       </div>
 
       <nav class="sidebar-nav-wrap" aria-label="模块导航">
@@ -165,7 +166,7 @@
 
         <div class="sidebar-site-footer" id="site-footer">
           <div class="footer-meta" id="footer-meta">
-                <span class="footer-copy">© <span id="copyright-year"></span> <strong id="footer-owner">Simple Blog</strong> <span class="footer-rights">All Rights Reserved.</span></span>
+                <span class="footer-copy">© <span id="copyright-year"></span> <strong id="footer-owner" data-site-name>站点</strong> <span class="footer-rights">All Rights Reserved.</span></span>
               </div>
           <div class="footer-badges" id="footer-badges"></div>
           <div class="footer-extra" id="footer-extra" hidden></div>
@@ -186,7 +187,7 @@
         <span>即将离开本站</span>
       </div>
       <p class="ext-modal-desc">您即将访问非本站白名单的外部域名，请注意账号与信息安全：</p>
-      <div class="ext-modal-url" id="ext-modal-url">https://example.com</div>
+      <div class="ext-modal-url" id="ext-modal-url">本站</div>
       <div class="ext-modal-actions">
         <button type="button" class="ext-btn" onclick="linkGuard.close()">取消</button>
         <button type="button" class="ext-btn ext-btn-primary" onclick="linkGuard.confirm()">继续访问</button>

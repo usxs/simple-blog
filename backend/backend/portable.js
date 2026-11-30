@@ -176,7 +176,7 @@ function statMtime(file) {
 function readmeFor(manifest) {
   const s = manifest.stats;
   return [
-    '# 简单博客 便携迁移包',
+    '# 站点 便携迁移包',
     '',
     '- 格式：`' + PORTABLE_FORMAT + '`',
     '- 导出时间：' + manifest.createdAt,
