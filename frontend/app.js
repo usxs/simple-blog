@@ -1,10 +1,16 @@
 var SITE_CONFIG = {
-  name: '简单博客',
-  owner: '博主',
-  avatarText: '简',
+  name: '站点',
+  owner: '站点',
+  avatarText: '站',
   homeTitle: 'Hi, I am here.',
   homeBio: '这里是我的个人博客，记录技术、折腾与生活。',
-  apiBaseUrl: 'https://api.example.com',
+  apiBaseUrl: (function () {
+    var m = document.querySelector('meta[name="site-api-base"]');
+    if (m && m.content) return String(m.content).replace(/\/+$/, '');
+    var h = window.location.hostname;
+    if (h === 'localhost' || h === '127.0.0.1' || h === '') return '';
+    return 'https://api.' + h.replace(/^www\./, '');
+  })(),
   whitelistEnabled: true,
   probeUrl: '',
   icpText: '',
@@ -140,6 +146,7 @@ function routeToTab(seg) {
     if (k !== 'home' && (DEFAULT_ROUTES[k] === seg || k === seg)) return k;
   }
   if (cfg[seg] && seg !== 'home') return seg;
+  if (keys.indexOf(seg) !== -1 && seg !== 'home') return seg;
   return null;
 }
 
@@ -286,6 +293,55 @@ function writeSiteCache(site) {
   } catch (e) { /* 隐私模式/配额满时忽略 */ }
 }
 
+
+// 把站点名称/标题/简介同步到 SEO 元信息与所有品牌占位元素。
+// 错误页、后台、首页都复用同一套 data-site-* 钩子，避免换站名后仍有硬编码。
+function applyBrandingMeta(site) {
+  if (!site) return;
+  var name = String(site.name || SITE_CONFIG.name || '站点').trim() || '站点';
+  var title = String(site.title || name).trim() || name;
+  var desc = String(site.subtitle || SITE_CONFIG.homeBio || '').trim();
+  var url = window.location.origin + window.location.pathname;
+  function setMeta(selector, value) {
+    if (!value) return;
+    var el = document.querySelector(selector);
+    if (el) el.setAttribute('content', value);
+  }
+  setMeta('meta[name="description"]', desc);
+  setMeta('meta[name="author"]', name);
+  setMeta('meta[property="og:site_name"]', name);
+  setMeta('meta[property="og:title"]', title);
+  setMeta('meta[property="og:description"]', desc);
+  setMeta('meta[property="og:url"]', url);
+  setMeta('meta[name="twitter:title"]', title);
+  setMeta('meta[name="twitter:description"]', desc);
+  var canonical = document.querySelector('link[rel="canonical"]');
+  if (canonical) canonical.href = url;
+  var ld = document.querySelector('script[type="application/ld+json"]');
+  if (ld) {
+    try {
+      var obj = JSON.parse(ld.textContent);
+      if (obj && obj['@type'] === 'WebSite') {
+        obj.name = name;
+        obj.url = url;
+        ld.textContent = JSON.stringify(obj);
+      }
+    } catch (e) { /* JSON-LD 不是对象时保持原样 */ }
+  }
+  var avatar = String(site.avatarText || Array.from(name)[0] || '站').trim() || '站';
+  var nodes = document.querySelectorAll('[data-site-name]');
+  for (var i = 0; i < nodes.length; i++) nodes[i].textContent = name;
+  nodes = document.querySelectorAll('[data-site-avatar]');
+  for (var j = 0; j < nodes.length; j++) nodes[j].textContent = avatar;
+  nodes = document.querySelectorAll('[data-site-copyright]');
+  for (var k = 0; k < nodes.length; k++) nodes[k].textContent = '© ' + new Date().getFullYear() + ' ' + name;
+  nodes = document.querySelectorAll('[data-site-url]');
+  for (var m = 0; m < nodes.length; m++) {
+    nodes[m].href = window.location.origin + '/';
+    nodes[m].textContent = window.location.hostname;
+  }
+}
+
 // 把后端 /api/site 的站点配置套用到页面（名称/头像/标题/简介/栏目）
 function applySitePayload(site) {
   if (!site) return;
@@ -318,6 +374,7 @@ function applySitePayload(site) {
     var bioEl = document.querySelector('.home-bio');
     if (bioEl) bioEl.textContent = SITE_CONFIG.homeBio;
   }
+  applyBrandingMeta(site);
   syncAvatarFavicon();
 }
 

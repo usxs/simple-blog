@@ -373,7 +373,7 @@ function buildExport(posts, options) {
     files.push({
       name: 'hugo.toml.fragment',
       data: [
-        '# 从简单博客导出，合并进你的 hugo.toml 即可',
+        '# 从站点导出，合并进你的 hugo.toml 即可',
         'baseURL = "https://example.com/"',
         'languageCode = "zh-cn"',
         'title = "' + (opts.siteName || '我的博客') + '"',
@@ -393,7 +393,7 @@ function buildExport(posts, options) {
     files.push({
       name: '_config.yml.fragment',
       data: [
-        '# 从简单博客导出，合并进你的 _config.yml',
+        '# 从站点导出，合并进你的 _config.yml',
         'title: ' + (opts.siteName || '我的博客'),
         'permalink: :year/:month/:day/:title/',
         'post_asset_folder: false',

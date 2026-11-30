@@ -12,7 +12,7 @@ import { renderMarkdown } from '../_markdown.js';
 const DEFAULTS = {
   siteUrl: 'https://example.com',
   apiBase: 'https://api.example.com',
-  siteName: '简单博客',
+  siteName: '站点',
   siteBio: '这里是我的个人博客，记录技术、折腾与生活。'
 };
 
@@ -189,8 +189,7 @@ export async function onRequestGet(context) {
     // 隐藏/加密状态必须每次回源确认：不能命中边缘缓存里的旧正文。
     const apiRes = await fetch(cfg.apiBase + '/api/public/post/' + encodeURIComponent(rawId), {
       headers: { 'Accept': 'application/json' },
-      cache: 'no-store',
-      cf: { cacheTtl: 0, cacheEverything: false }
+      cache: 'no-store'
     });
     if (apiRes.status === 404) {
       const pageRes = await context.env.ASSETS.fetch(new Request('https://assets.local/404.html'));
