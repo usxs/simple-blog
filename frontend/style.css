@@ -3119,3 +3119,43 @@ html[data-theme="dark"] .sk-card::after {
 
 /* ---------------- hidden 属性统一生效（.deploy-tip 例外：工具提示靠 hover 显示） ---------------- */
 [hidden]:not(.deploy-tip) { display: none !important; }
+
+.moments-more {
+  max-width: 640px;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 4px;
+}
+
+.moments-more-btn {
+  min-width: 180px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.moments-more-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+
+.posts-more {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0 2px;
+}
+
+.posts-more-btn {
+  min-width: 180px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.posts-more-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--text-muted);
+}

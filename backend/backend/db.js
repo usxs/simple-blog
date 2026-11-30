@@ -113,9 +113,56 @@ CREATE TABLE IF NOT EXISTS kv (
   value TEXT NOT NULL,
   updated_at INTEGER NOT NULL DEFAULT 0
 );
+
+-- 增量同步的删除墓碑：文章/瞬间删除后，客户端下次增量同步需要知道删了哪些 id
+CREATE TABLE IF NOT EXISTS sync_tombstones (
+  module TEXT NOT NULL,
+  id TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (module, id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_sync_tombstones_module ON sync_tombstones (module, deleted_at);
+
+CREATE INDEX IF NOT EXISTS idx_posts_mtime ON posts (mtime DESC);
+CREATE INDEX IF NOT EXISTS idx_moments_mtime ON moments (mtime DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_updated ON posts (updated_at);
+CREATE INDEX IF NOT EXISTS idx_moments_updated ON moments (updated_at);
+
+-- 公开搜索使用 FTS5 trigram：中文按 3 字片段索引，英文按子串；正文只存一份在 posts
+CREATE VIRTUAL TABLE IF NOT EXISTS posts_fts USING fts5(
+  id UNINDEXED,
+  title,
+  content,
+  tokenize='trigram'
+);
+
+CREATE TRIGGER IF NOT EXISTS posts_fts_ai AFTER INSERT ON posts BEGIN
+  INSERT INTO posts_fts(id, title, content) VALUES (new.id, new.title, new.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS posts_fts_au AFTER UPDATE ON posts BEGIN
+  DELETE FROM posts_fts WHERE id = old.id;
+  INSERT INTO posts_fts(id, title, content) VALUES (new.id, new.title, new.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS posts_fts_ad AFTER DELETE ON posts BEGIN
+  DELETE FROM posts_fts WHERE id = old.id;
+END;
 `;
 
 db.exec(SCHEMA);
+// 老库首次启用 FTS 时回填；触发器负责后续增删改
+try {
+  const postCount = Number((get('SELECT COUNT(*) AS n FROM posts') || {}).n) || 0;
+  const ftsCount = Number((get('SELECT COUNT(*) AS n FROM posts_fts') || {}).n) || 0;
+  if (postCount !== ftsCount) {
+    db.exec('DELETE FROM posts_fts');
+    db.exec('INSERT INTO posts_fts(id, title, content) SELECT id, title, content FROM posts');
+  }
+} catch (e) {
+  console.warn('[db] FTS5 初始化失败，搜索将回退全量扫描：', e && e.message ? e.message : e);
+}
 // 兼容已有数据库：老库没有 encpwd 列时补上（文章加密后后台自动解密用）
 for (const table of ['posts', 'moments']) {
   const cols = all('PRAGMA table_info(' + table + ')');

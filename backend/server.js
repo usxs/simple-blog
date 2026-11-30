@@ -874,8 +874,10 @@ const server = http.createServer((req, res) => {
   // 5.5 瞬间互动：所有瞬间的点赞 / 评论计数（批量）
   if (req.method === 'GET' && pathname === '/api/moments/social') {
     const visitorId = String(reqUrl.searchParams.get('vid') || '').trim().slice(0, 80);
+    const idsRaw = String(reqUrl.searchParams.get('ids') || '').trim();
+    const ids = idsRaw ? idsRaw.split(',').map(s => s.trim()).filter(Boolean).slice(0, 200) : null;
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    return res.end(JSON.stringify({ ok: true, data: storage.readMomentSocial(visitorId) }));
+    return res.end(JSON.stringify({ ok: true, data: storage.readMomentSocial(visitorId, ids) }));
   }
 
   // 5.6 某个瞬间的已通过评论（含站长回复与楼中楼）
@@ -1173,28 +1175,62 @@ const server = http.createServer((req, res) => {
     const mod = reqUrl.searchParams.get('module') || 'posts';
     if (mod === 'comments' && !guardAuth(req, res)) return;
     const clientVer = reqUrl.searchParams.get('version') || '';
-    const rawList = getModuleData(mod);
-
-    // 列表接口默认只返回摘要，正文留给 /api/public/post/<id>；
-    // 后台（已登录）需要正文编辑，仍返回全文
     const authed = auth.isAuthenticated(req);
     const wantFull = authed && reqUrl.searchParams.get('full') !== '0';
+    const sinceRaw = reqUrl.searchParams.get('since') || '';
+    const since = /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : 0;
+    const limitRaw = reqUrl.searchParams.get('limit') || '';
+    const pageLimit = /^\d+$/.test(limitRaw) ? Math.min(Math.max(Number(limitRaw), 1), 200) : 0;
+    const offsetRaw = reqUrl.searchParams.get('offset') || '';
+    const pageOffset = /^\d+$/.test(offsetRaw) ? Math.max(Number(offsetRaw), 0) : 0;
+
     let list;
-    if (mod === 'posts' && !wantFull) {
-      list = rawList.filter(p => p && !p.hidden).map(summarizeItem);
-    } else if (mod === 'posts' && wantFull) {
-      list = rawList.map(toAdminPost);
+    let deleted = [];
+    let total = 0;
+    let hasMore = false;
+    let incremental = false;
+
+    // 瞬间大列表分页：首屏只取一页，前端“加载更多”按 offset 续取
+    if (mod === 'moments' && pageLimit) {
+      const page = storage.readMomentsPage(pageLimit, pageOffset);
+      list = page.items;
+      total = page.total;
+      hasMore = page.hasMore;
+    } else if (since && storage.variant === 'sqlite' && (mod === 'posts' || mod === 'moments')) {
+      // 增量同步：客户端带上上次 serverTime，只取之后新增/修改的行与删除墓碑
+      incremental = true;
+      list = storage.readChanges(mod, Math.max(since - 1000, 0), pageLimit || 20000);
+      deleted = storage.readTombstones(mod, Math.max(since - 1000, 0));
+      hasMore = false;
     } else {
-      list = rawList;
+      const rawList = getModuleData(mod);
+      if (mod === 'posts' && !wantFull) {
+        list = rawList.filter(p => p && !p.hidden).map(summarizeItem);
+      } else if (mod === 'posts' && wantFull) {
+        list = rawList.map(toAdminPost);
+      } else {
+        list = rawList;
+      }
+      total = list.length;
     }
 
-    const serverVer = getHash(list);
+    // 增量返回的 posts 也要遵守公开列表规则：过滤隐藏、只给摘要；后台需要全文
+    if (mod === 'posts') {
+      list = wantFull ? list.map(toAdminPost) : list.filter(p => p && !p.hidden).map(summarizeItem);
+    }
+
+    const serverVer = getHash({ list: list, deleted: deleted });
     const etag = '"' + (wantFull ? 'f' : 's') + '-' + serverVer + '"';
     const headers = {
       'Content-Type': 'application/json; charset=utf-8',
       'ETag': etag,
-      'Cache-Control': authed ? 'no-store' : 'public, max-age=5'
+      'Vary': 'Accept-Encoding',
+      'Cache-Control': authed ? 'no-store' : 'public, max-age=5, stale-while-revalidate=30'
     };
+    if (mod === 'moments') {
+      headers['X-Total-Count'] = String(total);
+      headers['X-Has-More'] = hasMore ? '1' : '0';
+    }
 
     if (String(req.headers['if-none-match'] || '') === etag) {
       res.writeHead(304, headers);
@@ -1202,10 +1238,19 @@ const server = http.createServer((req, res) => {
     }
 
     res.writeHead(200, headers);
-    if (clientVer && clientVer === serverVer) {
-      return res.end(JSON.stringify({ updated: false, version: serverVer, data: list }));
-    }
-    return res.end(JSON.stringify({ updated: true, version: serverVer, data: list }));
+    const payload = {
+      ok: true,
+      updated: !(clientVer && clientVer === serverVer),
+      version: serverVer,
+      serverTime: Date.now(),
+      incremental: incremental,
+      total: total,
+      hasMore: hasMore,
+      data: list
+    };
+    if (deleted.length) payload.deleted = deleted;
+    if (incremental && !list.length && !deleted.length) payload.updated = false;
+    return res.end(JSON.stringify(payload));
   }
 
   // 9.4 文章搜索：中文子串 + 英文子序列（模糊），只在服务端内存索引上遍历，不读全盘

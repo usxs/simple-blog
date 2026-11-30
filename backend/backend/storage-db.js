@@ -164,6 +164,34 @@ function readMusings() {
   return sortNewestFirst(rows.map(rowToItem));
 }
 
+// 瞬间分页：列表首屏只取一页，避免 1 万条瞬间一次性渲染
+function readMomentsPage(limit, offset) {
+  const max = Math.min(Math.max(Number(limit) || 60, 1), 200);
+  const off = Math.max(Number(offset) || 0, 0);
+  const total = Number((db.get('SELECT COUNT(*) AS n FROM moments') || {}).n) || 0;
+  const rows = db.all('SELECT * FROM moments ORDER BY mtime DESC LIMIT ? OFFSET ?', max, off);
+  return { items: rows.map(rowToItem), total: total, hasMore: off + rows.length < total };
+}
+
+// 增量同步：只返回 updated_at >= since 的记录；客户端按 id 合并，重复不影响
+function readChanges(mod, since, limit) {
+  const table = mod === 'moments' ? 'moments' : 'posts';
+  const max = Math.min(Math.max(Number(limit) || 1000, 1), 5000);
+  const rows = db.all('SELECT * FROM ' + table + ' WHERE updated_at >= ? ORDER BY updated_at ASC LIMIT ?', Number(since) || 0, max);
+  return rows.map(rowToItem);
+}
+
+function readTombstones(mod, since) {
+  const table = mod === 'moments' ? 'moments' : 'posts';
+  return db.all('SELECT id FROM sync_tombstones WHERE module = ? AND deleted_at >= ?', table, Number(since) || 0).map(r => r.id);
+}
+
+function maxUpdatedAt(mod) {
+  const table = mod === 'moments' ? 'moments' : 'posts';
+  const row = db.get('SELECT MAX(updated_at) AS t FROM ' + table);
+  return Number(row && row.t) || 0;
+}
+
 function readPostComments(postId) {
   const rows = db.all('SELECT data FROM comments WHERE post_id = ? ORDER BY seq ASC', String(sanitizeId(postId)));
   const list = [];
@@ -243,22 +271,32 @@ function toggleMomentLike(momentId, visitorId) {
 }
 
 // 一次性返回所有瞬间的点赞数、评论数与当前访客是否点过赞，供列表页批量渲染
-function readMomentSocial(visitorId) {
+function readMomentSocial(visitorId, ids) {
   const vid = String(visitorId || '').trim().slice(0, 80);
+  const wanted = Array.isArray(ids) ? ids.map(id => String(sanitizeId(id))).filter(Boolean) : null;
   const result = Object.create(null);
-  db.all('SELECT id FROM moments').forEach((row) => {
-    result[row.id] = { likes: 0, comments: 0, liked: false };
-  });
-  db.all('SELECT moment_id, COUNT(*) AS n FROM moment_likes GROUP BY moment_id').forEach((row) => {
+  if (wanted) {
+    wanted.forEach((id) => { result[id] = { likes: 0, comments: 0, liked: false }; });
+  } else {
+    db.all('SELECT id FROM moments').forEach((row) => {
+      result[row.id] = { likes: 0, comments: 0, liked: false };
+    });
+  }
+  if (wanted && !wanted.length) return result;
+  const phrase = wanted ? ' AND moment_id IN (' + wanted.map(() => '?').join(',') + ')' : '';
+  const phraseComments = wanted ? ' AND post_id IN (' + wanted.map(() => '?').join(',') + ')' : '';
+  const likeParams = wanted ? wanted : [];
+  db.all('SELECT moment_id, COUNT(*) AS n FROM moment_likes WHERE 1=1' + phrase + ' GROUP BY moment_id', ...likeParams).forEach((row) => {
     if (result[row.moment_id]) result[row.moment_id].likes = Number(row.n) || 0;
-    else result[row.moment_id] = { likes: Number(row.n) || 0, comments: 0, liked: false };
   });
-  db.all("SELECT post_id, COUNT(*) AS n FROM comments WHERE substr(post_id, 1, " + MOMENT_THREAD_PREFIX.length + ") = ? AND json_extract(data, '$.status') = 'approved' GROUP BY post_id", MOMENT_THREAD_PREFIX).forEach((row) => {
+  const threadParams = [MOMENT_THREAD_PREFIX].concat(wanted ? wanted.map(id => MOMENT_THREAD_PREFIX + id) : []);
+  db.all("SELECT post_id, COUNT(*) AS n FROM comments WHERE substr(post_id, 1, " + MOMENT_THREAD_PREFIX.length + ") = ?" + phraseComments + " AND json_extract(data, '$.status') = 'approved' GROUP BY post_id", ...threadParams).forEach((row) => {
     const mid = row.post_id.slice(MOMENT_THREAD_PREFIX.length);
     if (result[mid]) result[mid].comments = Number(row.n) || 0;
   });
   if (vid) {
-    db.all('SELECT moment_id FROM moment_likes WHERE visitor_id = ?', vid).forEach((row) => {
+    const likeSql = 'SELECT moment_id FROM moment_likes WHERE visitor_id = ?' + phrase;
+    db.all(likeSql, vid, ...likeParams).forEach((row) => {
       if (result[row.moment_id]) result[row.moment_id].liked = true;
     });
   }
@@ -354,7 +392,37 @@ function buildMdContent(item, type) {
 }
 
 function searchArticles(query, limit) {
-  return text.rankArticles(readArticles(), query, limit);
+  const q = String(query || '').trim();
+  const max = Math.min(Math.max(Number(limit) || 20, 1), 50);
+  // trigram 最短 3 字符；2 字中文用 LIKE 先筛候选，再沿用原评分
+  if (q.length < 3) {
+    try {
+      const like = '%' + q.replace(/[%_\\]/g, '\\$&') + '%';
+      const totalRow = db.get('SELECT COUNT(*) AS n FROM posts WHERE hidden = 0 AND enc = 0 AND (title LIKE ? ESCAPE \'\\\' OR content LIKE ? ESCAPE \'\\\')', like, like);
+      const rows = db.all('SELECT * FROM posts WHERE hidden = 0 AND enc = 0 AND (title LIKE ? ESCAPE \'\\\' OR content LIKE ? ESCAPE \'\\\') LIMIT ?', like, like, Math.min(max * 12, 400));
+      const ranked = text.rankArticles(rows.map(rowToItem), q, max);
+      ranked.total = Number(totalRow && totalRow.n) || ranked.results.length;
+      return ranked;
+    } catch (e) {
+      return text.rankArticles(readArticles(), q, max);
+    }
+  }
+  try {
+    const match = '"' + q.replace(/"/g, '""') + '"';
+    const pool = Math.min(max * 8, 400);
+    const ids = db.all(
+      'SELECT p.id FROM posts_fts f JOIN posts p ON p.id = f.id WHERE posts_fts MATCH ? AND p.hidden = 0 AND p.enc = 0 ORDER BY rank LIMIT ?',
+      match, pool
+    ).map(r => r.id);
+    if (!ids.length) return { total: 0, results: [] };
+    const rows = db.all('SELECT * FROM posts WHERE id IN (' + ids.map(() => '?').join(',') + ')', ...ids);
+    const ranked = text.rankArticles(rows.map(rowToItem), q, max);
+    const totalRow = db.get('SELECT COUNT(*) AS n FROM posts_fts f JOIN posts p ON p.id = f.id WHERE posts_fts MATCH ? AND p.hidden = 0 AND p.enc = 0', match);
+    ranked.total = Number(totalRow && totalRow.n) || ranked.results.length;
+    return ranked;
+  } catch (e) {
+    return text.rankArticles(readArticles(), q, max);
+  }
 }
 
 // ---- 统一写入 / 删除入口（签名与文件版一致）----
@@ -368,6 +436,7 @@ function saveItem(mod, input) {
     item.date = item.date || cnDateOf(new Date());
     if (!exists || !item.mtime) item.mtime = Date.now();
     db.run(UPSERT_SQL('posts'), ...itemToRow(item, 'posts'));
+    db.run('DELETE FROM sync_tombstones WHERE module = ? AND id = ?', 'posts', item.id);
     return { ok: true, item: Object.assign({}, item), list: readArticles() };
   }
 
@@ -378,6 +447,7 @@ function saveItem(mod, input) {
     item.date = item.date || cnNowStamp();
     if (!exists || !item.mtime) item.mtime = Date.now();
     db.run(UPSERT_SQL('moments'), ...itemToRow(item, 'moments'));
+    db.run('DELETE FROM sync_tombstones WHERE module = ? AND id = ?', 'moments', item.id);
     return { ok: true, item: Object.assign({}, item), list: readMusings() };
   }
 
@@ -407,6 +477,7 @@ function deleteItem(mod, id, options) {
     db.tx(() => {
       db.run('DELETE FROM posts WHERE id = ?', postId);
       db.run('DELETE FROM comments WHERE post_id = ?', postId);
+      db.run('INSERT OR REPLACE INTO sync_tombstones (module, id, deleted_at) VALUES (?, ?, ?)', 'posts', postId, Date.now());
     });
     return { ok: true, list: readArticles() };
   }
@@ -417,6 +488,7 @@ function deleteItem(mod, id, options) {
       db.run('DELETE FROM moments WHERE id = ?', momentId);
       db.run('DELETE FROM comments WHERE post_id = ?', momentThreadId(momentId));
       db.run('DELETE FROM moment_likes WHERE moment_id = ?', momentId);
+      db.run('INSERT OR REPLACE INTO sync_tombstones (module, id, deleted_at) VALUES (?, ?, ?)', 'moments', momentId, Date.now());
     });
     return { ok: true, list: readMusings() };
   }
@@ -458,6 +530,10 @@ module.exports = {
   sanitizeId,
   buildMdContent,
   readArticles,
+  readMomentsPage,
+  readChanges,
+  readTombstones,
+  maxUpdatedAt,
   postExists,
   readPostComments,
   savePostComments,

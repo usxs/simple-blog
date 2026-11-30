@@ -371,6 +371,22 @@ function readMusings() {
   }
 }
 
+function readMomentsPage(limit, offset) {
+  const all = readMusings();
+  const max = Math.min(Math.max(Number(limit) || 60, 1), 200);
+  const off = Math.max(Number(offset) || 0, 0);
+  return { items: all.slice(off, off + max), total: all.length, hasMore: off + max < all.length };
+}
+
+function readChanges(mod, since, limit) {
+  const all = mod === 'moments' ? readMusings() : readArticles();
+  const max = Math.min(Math.max(Number(limit) || 20000, 1), 20000);
+  return all.filter(item => Number(item.mtime) >= Number(since || 0)).slice(0, max);
+}
+
+function readTombstones() { return []; }
+function maxUpdatedAt() { return 0; }
+
 function getConfig() {
   try {
     return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
@@ -500,6 +516,10 @@ module.exports = {
   sanitizeId,
   buildMdContent,
   readArticles,
+  readMomentsPage,
+  readChanges,
+  readTombstones,
+  maxUpdatedAt,
   postExists,
   readPostComments,
   savePostComments,

@@ -697,26 +697,43 @@ var syncClient = {
   getCache: function (moduleName) {
     try {
       var raw = localStorage.getItem('cache_v1_' + moduleName);
-      return raw ? JSON.parse(raw) : { version: '', data: [] };
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (!parsed || typeof parsed !== 'object') return { version: '', data: [], serverTime: 0 };
+      if (!Array.isArray(parsed.data)) parsed.data = [];
+      return parsed;
     } catch (e) {
-      return { version: '', data: [] };
+      return { version: '', data: [], serverTime: 0 };
     }
   },
-  setCache: function (moduleName, version, data) {
+  setCache: function (moduleName, version, data, serverTime) {
     try {
-      localStorage.setItem('cache_v1_' + moduleName, JSON.stringify({ version: version, data: data }));
+      localStorage.setItem('cache_v1_' + moduleName, JSON.stringify({
+        version: version,
+        data: data,
+        serverTime: Number(serverTime) || 0
+      }));
     } catch (e) {}
+  },
+  mergeById: function (oldList, changed, deleted) {
+    var byId = Object.create(null);
+    var order = [];
+    function add(item, front) {
+      if (!item || item.id == null) return;
+      var id = String(item.id);
+      if (!byId[id]) order.push(id);
+      byId[id] = item;
+    }
+    (oldList || []).forEach(function (item) { add(item, false); });
+    (changed || []).forEach(function (item) { add(item, true); });
+    (deleted || []).forEach(function (id) { delete byId[String(id)]; });
+    return order.filter(function (id) { return byId[id]; }).map(function (id) { return byId[id]; });
   },
   pingBackend: async function () {
     try {
       var base = SITE_CONFIG.apiBaseUrl.replace(/\/+$/, '');
-      var url = base + '/api/sync?module=posts&version=&_t=' + Date.now();
-      var res = await fetch(url, { method: 'GET', cache: 'no-store' });
+      // 只探活，不拉全量文章列表；首页/任意页面不再为状态灯下载几 MB
+      var res = await fetch(base + '/api/site?ping=' + Date.now(), { method: 'GET', cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      var payload = await res.json();
-      if (payload && Array.isArray(payload.data)) {
-        this.setCache('posts', payload.version || String(Date.now()), payload.data);
-      }
       this.setIndicator('online', 'ONLINE');
     } catch (e) {
       this.setIndicator('offline', 'OFFLINE');
@@ -739,24 +756,45 @@ var syncClient = {
     var cached = this.getCache(moduleName);
     try {
       var base = SITE_CONFIG.apiBaseUrl.replace(/\/+$/, '');
-      var url = base + '/api/sync?module=' + encodeURIComponent(moduleName) + '&version=' + encodeURIComponent(cached.version) + '&_t=' + Date.now();
+      var incremental = moduleName === 'posts' && Number(cached.serverTime) > 0;
+      var url = base + '/api/sync?module=' + encodeURIComponent(moduleName);
+      if (incremental) url += '&since=' + encodeURIComponent(cached.serverTime);
+      else url += '&version=' + encodeURIComponent(cached.version);
+      url += '&_t=' + Date.now();
       var res = await fetch(url, { method: 'GET', cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       var payload = await res.json();
       this.setIndicator('online', payload.updated ? 'ONLINE · 200' : 'ONLINE · 304');
-      if (payload.updated && Array.isArray(payload.data)) {
-        this.setCache(moduleName, payload.version || String(Date.now()), payload.data);
-        return payload.data;
+      var serverTime = Number(payload.serverTime) || cached.serverTime || Date.now();
+      if (Array.isArray(payload.data)) {
+        if (payload.incremental) {
+          var merged = this.mergeById(cached.data, payload.data, payload.deleted || []);
+          this.setCache(moduleName, payload.version || cached.version || String(Date.now()), merged, serverTime);
+          return merged;
+        }
+        if (payload.updated || !cached.data.length) {
+          this.setCache(moduleName, payload.version || String(Date.now()), payload.data, serverTime);
+          return payload.data;
+        }
       }
-      if (Array.isArray(payload.data) && !cached.data.length) {
-        this.setCache(moduleName, payload.version || String(Date.now()), payload.data);
-        return payload.data;
-      }
+      if (payload.updated === false && cached.data.length) return cached.data;
       return cached.data;
     } catch (err) {
       this.setIndicator('offline', cached.data.length ? 'OFFLINE · CACHE' : 'OFFLINE');
       return cached.data;
     }
+  },
+  fetchMomentsPage: async function (limit, offset) {
+    var base = SITE_CONFIG.apiBaseUrl.replace(/\/+$/, '');
+    var res = await fetch(base + '/api/sync?module=moments&limit=' + encodeURIComponent(limit) + '&offset=' + encodeURIComponent(offset) + '&_t=' + Date.now(), { method: 'GET', cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var payload = await res.json();
+    if (!payload || !Array.isArray(payload.data)) throw new Error('bad payload');
+    return {
+      items: payload.data,
+      total: Number(payload.total) || payload.data.length,
+      hasMore: Boolean(payload.hasMore)
+    };
   }
 };
 
@@ -1176,8 +1214,10 @@ var momentSocial = {
     this.ensureVisitorId();
     var self = this;
     var nodes = document.querySelectorAll('.moment-social[data-moment-id]');
+    var ids = [];
     for (var i = 0; i < nodes.length; i++) {
       var id = nodes[i].getAttribute('data-moment-id');
+      ids.push(id);
       this.applyStat(id);
       if (this.open[id]) {
         var panel = nodes[i].querySelector('[data-moment-comments]');
@@ -1188,17 +1228,25 @@ var momentSocial = {
         }
       }
     }
-    if (!this.loaded && !this.loading) this.loadStats();
+    if (!this.loaded && !this.loading) this.loadStats(ids);
   },
 
-  loadStats: async function () {
+  loadStats: async function (ids) {
+    var list = Array.isArray(ids) ? ids.map(function (id) { return String(id); }).filter(Boolean) : [];
+    if (this.loading) {
+      this.pendingStatsIds = (this.pendingStatsIds || []).concat(list);
+      return;
+    }
     this.loading = true;
     try {
-      var res = await fetch(this.apiBase() + '/api/moments/social?vid=' + encodeURIComponent(this.ensureVisitorId()) + '&_t=' + Date.now(), { cache: 'no-store' });
+      var base = this.apiBase() + '/api/moments/social?vid=' + encodeURIComponent(this.ensureVisitorId());
+      if (list.length) base += '&ids=' + encodeURIComponent(list.join(','));
+      var res = await fetch(base + '&_t=' + Date.now(), { cache: 'no-store' });
       if (!res.ok) throw new Error('Failed');
       var payload = await res.json();
       if (payload && payload.ok && payload.data) {
-        this.data = payload.data;
+        var incoming = payload.data;
+        Object.keys(incoming).forEach(function (id) { this.data[id] = incoming[id]; }, this);
         this.loaded = true;
         var nodes = document.querySelectorAll('.moment-social[data-moment-id]');
         for (var i = 0; i < nodes.length; i++) {
@@ -1206,7 +1254,12 @@ var momentSocial = {
         }
       }
     } catch (e) { /* 互动数据加载失败时不打扰阅读 */ }
-    finally { this.loading = false; }
+    finally {
+      this.loading = false;
+      var pending = this.pendingStatsIds || [];
+      this.pendingStatsIds = [];
+      if (pending.length) this.loadStats(pending);
+    }
   },
 
   applyStat: function (id) {
@@ -1701,17 +1754,30 @@ var router = {
     }
 
     if (tab === 'moments') {
-      var cachedM = sortNewestFirst(syncClient.getCache('moments').data);
       var selfM = this;
+      var cachedM = sortNewestFirst(syncClient.getCache('moments').data).slice(0, 60);
+      var state = { items: cachedM, total: 0, hasMore: false, loading: true };
+      this.momentState = state;
       this.pageSwap(function () {
         window.scrollTo(0, 0);
-        if (cachedM.length) selfM.renderMomentsView(container, cachedM);
+        if (cachedM.length) selfM.renderMomentsView(container, cachedM, { total: cachedM.length, hasMore: true, loading: true });
       });
-      var freshM = sortNewestFirst(await syncClient.fetchModule('moments'));
-      var sigM = this.signatureOf(freshM);
-      if (this.current === 'moments' && (!cachedM.length || sigM !== this.signatures.moments)) {
-        this.signatures.moments = sigM;
-        this.fillContent(container, function () { selfM.renderMomentsView(container, freshM); });
+      try {
+        var page = await syncClient.fetchMomentsPage(60, 0);
+        if (this.current !== 'moments') return;
+        state.items = sortNewestFirst(page.items);
+        state.total = page.total;
+        state.hasMore = page.hasMore;
+        state.loading = false;
+        this.signatures.moments = this.signatureOf(state.items);
+        this.fillContent(container, function () {
+          selfM.renderMomentsView(container, state.items, { total: state.total, hasMore: state.hasMore, loading: false });
+        });
+      } catch (err) {
+        state.loading = false;
+        if (!cachedM.length) {
+          container.innerHTML = '<div class="module-header"><h1 class="module-title">瞬间</h1></div><div class="empty-box">暂时无法加载瞬间，请稍后再试</div>';
+        }
       }
       return;
     }
@@ -1930,6 +1996,7 @@ var router = {
   selectTagFromButton: function (btn) {
     var next = btn && btn.getAttribute ? String(btn.getAttribute('data-tag') || '') : '';
     this.activeTag = (String(this.activeTag || '').toLowerCase() === next) ? '' : next;
+    this.postsRenderLimit = 60;
     var chips = document.querySelectorAll('.blog-tag-chip');
     for (var i = 0; i < chips.length; i++) {
       chips[i].setAttribute('data-active', chips[i].getAttribute('data-tag') === this.activeTag ? 'true' : 'false');
@@ -1962,13 +2029,26 @@ var router = {
   updatePostList: function () {
     var host = document.getElementById('post-list-host');
     if (!host) return;
-    host.innerHTML = this.buildPostRows(this.filterPosts(this.cachedPosts || [], this.searchQuery));
+    var list = this.filterPosts(this.cachedPosts || [], this.searchQuery);
+    var limit = Math.max(Number(this.postsRenderLimit) || 60, 60);
+    var shown = list.slice(0, limit);
+    var more = '';
+    if (list.length > shown.length) {
+      more = '<div class="posts-more"><button type="button" class="btn posts-more-btn" id="posts-load-more" onclick="router.loadMorePosts()">加载更多（已显示 ' + shown.length + ' / ' + list.length + '）</button></div>';
+    }
+    host.innerHTML = this.buildPostRows(shown) + more;
+  },
+
+  loadMorePosts: function () {
+    this.postsRenderLimit = (Number(this.postsRenderLimit) || 60) + 60;
+    this.updatePostList();
   },
 
   // 输入法组合期间不触发过滤，避免把拼音/候选字当成搜索词，也避免重建输入框
   onPostSearchInput: function (val, evt) {
     if (evt && evt.isComposing) return;
     this.searchQuery = String(val || '');
+    this.postsRenderLimit = 60;
     this.updatePostList();
   },
 
@@ -2336,43 +2416,99 @@ renderLinksApplyView: function (container) {
     });
   },
 
-  renderMomentsView: function (container, moments) {
-    var sortedMoments = sortNewestFirst(moments);
-    var listHtml = '';
-    if (sortedMoments.length) {
-      listHtml = '<div class="moments-feed">';
-      for (var i = 0; i < sortedMoments.length; i++) {
-        var m = sortedMoments[i];
-        var mid = escapeHtml(m.id || '');
-        listHtml +=
-          '<article class="moment-item" data-moment="' + mid + '">' +
-            '<div class="moment-meta">' +
-              '<span>' + escapeHtml(m.date || '') + '</span>' +
-              (m.tag ? '<span>#' + escapeHtml(m.tag) + '</span>' : '') +
+  momentItemsHtml: function (moments) {
+    var html = '';
+    for (var i = 0; i < moments.length; i++) {
+      var m = moments[i];
+      var mid = escapeHtml(m.id || '');
+      html +=
+        '<article class="moment-item" data-moment="' + mid + '">' +
+          '<div class="moment-meta">' +
+            '<span>' + escapeHtml(m.date || '') + '</span>' +
+            (m.tag ? '<span>#' + escapeHtml(m.tag) + '</span>' : '') +
+          '</div>' +
+          '<div class="moment-body">' + renderMarkdown(m.content) + '</div>' +
+          '<div class="moment-social" data-moment-id="' + mid + '">' +
+            '<div class="moment-social-actions">' +
+              '<button type="button" class="moment-action" data-moment-like="' + mid + '" data-liked="false" onclick="momentSocial.toggleLike(\'' + mid + '\', this)" aria-label="点赞">' +
+                '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.2-4.5-9.5-8.6C.8 9.1 2.4 5.2 6.1 4.5c2.1-.4 4.1.5 5.4 2.2l.5.7.5-.7c1.3-1.7 3.3-2.6 5.4-2.2 3.7.7 5.3 4.6 3.6 7.9C19.2 16.5 12 21 12 21z"/></svg>' +
+                '<span data-moment-like-count>0</span><span class="moment-action-label">赞</span>' +
+              '</button>' +
+              '<button type="button" class="moment-action" onclick="momentSocial.toggleComments(\'' + mid + '\')" aria-label="评论">' +
+                '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4l4 4 4-4h4a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-2 12H6V6h12z"/></svg>' +
+                '<span data-moment-comment-count>0</span><span class="moment-action-label">评论</span>' +
+              '</button>' +
             '</div>' +
-            '<div class="moment-body">' + renderMarkdown(m.content) + '</div>' +
-            '<div class="moment-social" data-moment-id="' + mid + '">' +
-              '<div class="moment-social-actions">' +
-                '<button type="button" class="moment-action" data-moment-like="' + mid + '" data-liked="false" onclick="momentSocial.toggleLike(\'' + mid + '\', this)" aria-label="点赞">' +
-                  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.2-4.5-9.5-8.6C.8 9.1 2.4 5.2 6.1 4.5c2.1-.4 4.1.5 5.4 2.2l.5.7.5-.7c1.3-1.7 3.3-2.6 5.4-2.2 3.7.7 5.3 4.6 3.6 7.9C19.2 16.5 12 21 12 21z"/></svg>' +
-                  '<span data-moment-like-count>0</span><span class="moment-action-label">赞</span>' +
-                '</button>' +
-                '<button type="button" class="moment-action" onclick="momentSocial.toggleComments(\'' + mid + '\')" aria-label="评论">' +
-                  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4l4 4 4-4h4a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-2 12H6V6h12z"/></svg>' +
-                  '<span data-moment-comment-count>0</span><span class="moment-action-label">评论</span>' +
-                '</button>' +
-              '</div>' +
-              '<div class="moment-likes-line" data-moment-likes-line hidden></div>' +
-              '<div class="moment-comments" data-moment-comments hidden></div>' +
-            '</div>' +
-          '</article>';
-      }
-      listHtml += '</div>';
-    } else {
-      listHtml = '<div class="empty-box">暂无瞬间动态</div>';
+            '<div class="moment-likes-line" data-moment-likes-line hidden></div>' +
+            '<div class="moment-comments" data-moment-comments hidden></div>' +
+          '</div>' +
+        '</article>';
     }
-    container.innerHTML = '<div class="module-header"><h1 class="module-title">瞬间</h1></div>' + listHtml;
+    return html;
+  },
+
+  renderMomentsView: function (container, moments, opts) {
+    var sortedMoments = sortNewestFirst(moments);
+    var options = opts || {};
+    var itemsHtml = this.momentItemsHtml(sortedMoments);
+    var listHtml = sortedMoments.length
+      ? '<div class="moments-feed">' + itemsHtml + '</div>'
+      : '<div class="empty-box">暂无瞬间动态</div>';
+    var moreHtml = '';
+    if (options.hasMore) {
+      var shown = sortedMoments.length;
+      var total = Number(options.total) || 0;
+      moreHtml = '<div class="moments-more"><button type="button" class="btn moments-more-btn" id="moments-load-more" onclick="router.loadMoreMoments()">' +
+        '加载更多' + (total ? '（已显示 ' + shown + ' / ' + total + '）' : '') + '</button></div>';
+    }
+    container.innerHTML = '<div class="module-header"><h1 class="module-title">瞬间</h1></div>' + listHtml + moreHtml;
     momentSocial.mount();
+  },
+
+  appendMomentsView: function (container, moments, state) {
+    var feed = container.querySelector('.moments-feed');
+    if (!feed) {
+      feed = document.createElement('div');
+      feed.className = 'moments-feed';
+      container.appendChild(feed);
+    }
+    feed.insertAdjacentHTML('beforeend', this.momentItemsHtml(moments));
+    var more = container.querySelector('.moments-more');
+    if (!more) {
+      more = document.createElement('div');
+      more.className = 'moments-more';
+      container.appendChild(more);
+    }
+    if (state.hasMore) {
+      more.innerHTML = '<button type="button" class="btn moments-more-btn" id="moments-load-more" onclick="router.loadMoreMoments()">加载更多（已显示 ' + state.items.length + ' / ' + state.total + '）</button>';
+    } else {
+      more.innerHTML = '';
+    }
+    momentSocial.mount();
+    var newIds = moments.map(function (m) { return String(m.id); });
+    momentSocial.loadStats(newIds);
+  },
+
+  loadMoreMoments: async function () {
+    var state = this.momentState;
+    var container = document.getElementById('page-content');
+    if (!state || state.loading || !state.hasMore || !container) return;
+    state.loading = true;
+    var btn = document.getElementById('moments-load-more');
+    if (btn) { btn.disabled = true; btn.textContent = '加载中…'; }
+    try {
+      var page = await syncClient.fetchMomentsPage(60, state.items.length);
+      if (this.current !== 'moments') return;
+      var oldLen = state.items.length;
+      state.items = state.items.concat(sortNewestFirst(page.items));
+      state.total = page.total;
+      state.hasMore = page.hasMore;
+      this.appendMomentsView(container, state.items.slice(oldLen), state);
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = '加载失败，点击重试'; }
+    } finally {
+      state.loading = false;
+    }
   },
 
   renderToolsView: function (container, tools) {
