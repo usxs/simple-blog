@@ -184,6 +184,15 @@ function rankArticles(posts, query, limit) {
 function dateMsOf(item) {
   const raw = String((item && item.date) || '').trim();
   if (raw) {
+    // 兼容 “2026-11-15 4:33” 这类小时未补零的日期
+    const parts = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (parts) {
+      const hh = (parts[2] || '0').padStart(2, '0');
+      const mm = parts[3] || '00';
+      const ss = parts[4] || '00';
+      const parsed = Date.parse(`${parts[1]}T${hh}:${mm}:${ss}+08:00`);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
     let iso = raw.replace(' ', 'T');
     if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
       iso += 'T00:00:00+08:00';                                  // 纯日期按北京时间零点

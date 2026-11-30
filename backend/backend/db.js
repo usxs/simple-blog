@@ -91,6 +91,15 @@ CREATE TABLE IF NOT EXISTS comments (
 
 CREATE INDEX IF NOT EXISTS idx_comments_post ON comments (post_id);
 
+CREATE TABLE IF NOT EXISTS moment_likes (
+  moment_id TEXT NOT NULL,
+  visitor_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (moment_id, visitor_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_moment_likes_moment ON moment_likes (moment_id);
+
 CREATE TABLE IF NOT EXISTS module_items (
   module TEXT NOT NULL,
   id TEXT NOT NULL,

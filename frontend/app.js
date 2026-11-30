@@ -134,6 +134,11 @@ function routeToTab(seg) {
     if (key === 'home') continue;
     if (moduleRoute(key) === seg) return key;
   }
+  // 兼容栏目改名前的旧默认路径（如 /moment → /moments）
+  for (var j = 0; j < keys.length; j++) {
+    var k = keys[j];
+    if (k !== 'home' && (DEFAULT_ROUTES[k] === seg || k === seg)) return k;
+  }
   if (cfg[seg] && seg !== 'home') return seg;
   return null;
 }
@@ -339,7 +344,6 @@ if (cachedSiteData && cachedSiteData.site) {
 // 2) 后台拉最新配置；失败就沿用缓存（后端挂了前端照常可用）
 (function applyRemoteSiteInfo() {
   var base = String(SITE_CONFIG.apiBaseUrl || '').replace(/\/+$/, '');
-  if (!base) { SITE_CONFIG.siteReady = true; return; }
   SITE_CONFIG.siteReadyPromise = fetch(base + '/api/site', { cache: 'no-store' })
     .then(function (res) { return res.ok ? res.json() : null; })
     .then(function (data) {
@@ -480,6 +484,15 @@ applyFooter(SITE_CONFIG.footer);
 function dateMsOf(item) {
   var raw = String((item && item.date) || '').trim();
   if (raw) {
+    // 兼容 “2026-11-15 4:33” 这类小时未补零的日期
+    var m = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (m) {
+      var hh = m[2] ? (m[2].length === 1 ? '0' + m[2] : m[2]) : '00';
+      var mm = m[3] || '00';
+      var ss = m[4] || '00';
+      var parsed = Date.parse(m[1] + 'T' + hh + ':' + mm + ':' + ss + '+08:00');
+      if (!isNaN(parsed)) return parsed;
+    }
     var iso = raw.replace(' ', 'T');
     if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
       iso += 'T00:00:00+08:00';                                  // 纯日期按北京时间零点
@@ -1056,6 +1069,329 @@ var commentBox = {
   }
 };
 
+// 瞬间互动：匿名点赞 + 朋友圈式即时评论
+var momentSocial = {
+  data: {},
+  comments: {},
+  open: {},
+  reply: {},
+  visitorId: '',
+  loading: false,
+  loaded: false,
+
+  apiBase: function () {
+    return String(SITE_CONFIG.apiBaseUrl || '').replace(/\/+$/, '');
+  },
+
+  ensureVisitorId: function () {
+    if (this.visitorId) return this.visitorId;
+    var key = 'moment_visitor_id';
+    var id = '';
+    try { id = localStorage.getItem(key) || ''; } catch (e) { id = ''; }
+    if (!id) {
+      try {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          id = window.crypto.randomUUID();
+        }
+      } catch (e) { id = ''; }
+      if (!id) {
+        id = 'v-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+      }
+      try { localStorage.setItem(key, id); } catch (e) { /* 隐私模式下不持久化 */ }
+    }
+    this.visitorId = id;
+    return id;
+  },
+
+  savedName: function () {
+    try { return localStorage.getItem('moment_comment_name') || ''; } catch (e) { return ''; }
+  },
+
+  rememberName: function (name) {
+    try { localStorage.setItem('moment_comment_name', String(name || '')); } catch (e) { /* ignore */ }
+  },
+
+  stat: function (id) {
+    return this.data[id] || { likes: 0, comments: 0, liked: false };
+  },
+
+  mount: function () {
+    this.ensureVisitorId();
+    var self = this;
+    var nodes = document.querySelectorAll('.moment-social[data-moment-id]');
+    for (var i = 0; i < nodes.length; i++) {
+      var id = nodes[i].getAttribute('data-moment-id');
+      this.applyStat(id);
+      if (this.open[id]) {
+        var panel = nodes[i].querySelector('[data-moment-comments]');
+        if (panel) {
+          panel.hidden = false;
+          if (this.comments[id]) this.renderComments(id, panel);
+          else this.loadComments(id);
+        }
+      }
+    }
+    if (!this.loaded && !this.loading) this.loadStats();
+  },
+
+  loadStats: async function () {
+    this.loading = true;
+    try {
+      var res = await fetch(this.apiBase() + '/api/moments/social?vid=' + encodeURIComponent(this.ensureVisitorId()) + '&_t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error('Failed');
+      var payload = await res.json();
+      if (payload && payload.ok && payload.data) {
+        this.data = payload.data;
+        this.loaded = true;
+        var nodes = document.querySelectorAll('.moment-social[data-moment-id]');
+        for (var i = 0; i < nodes.length; i++) {
+          this.applyStat(nodes[i].getAttribute('data-moment-id'));
+        }
+      }
+    } catch (e) { /* 互动数据加载失败时不打扰阅读 */ }
+    finally { this.loading = false; }
+  },
+
+  applyStat: function (id) {
+    var s = this.stat(id);
+    var nodes = document.querySelectorAll('.moment-social[data-moment-id="' + id + '"]');
+    for (var i = 0; i < nodes.length; i++) {
+      var likeBtn = nodes[i].querySelector('[data-moment-like]');
+      var likeCount = nodes[i].querySelector('[data-moment-like-count]');
+      var commentCount = nodes[i].querySelector('[data-moment-comment-count]');
+      var likesLine = nodes[i].querySelector('[data-moment-likes-line]');
+      if (likeBtn) likeBtn.setAttribute('data-liked', s.liked ? 'true' : 'false');
+      if (likeCount) likeCount.textContent = String(s.likes || 0);
+      if (commentCount) commentCount.textContent = String(s.comments || 0);
+      if (likesLine) {
+        likesLine.hidden = !(s.likes > 0);
+        likesLine.innerHTML = s.likes > 0
+          ? '<span class="moment-like-heart">♥</span><span>' + s.likes + ' 人觉得很赞</span>'
+          : '';
+      }
+    }
+  },
+
+  toggleLike: async function (id, btn) {
+    if (!id || (btn && btn.getAttribute('data-busy') === 'true')) return;
+    if (btn) btn.setAttribute('data-busy', 'true');
+    try {
+      var res = await fetch(this.apiBase() + '/api/moments/like', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ momentId: id, visitorId: this.ensureVisitorId() })
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok || !data.ok) throw new Error((data && data.error) || 'Failed');
+      var prev = this.stat(id);
+      this.data[id] = { likes: data.likes, comments: prev.comments || 0, liked: Boolean(data.liked) };
+      this.applyStat(id);
+      if (data.liked && btn) {
+        btn.classList.remove('moment-like-pop');
+        void btn.offsetWidth;
+        btn.classList.add('moment-like-pop');
+      }
+    } catch (e) {
+      if (btn) btn.setAttribute('title', '点赞失败，请稍后再试');
+    } finally {
+      if (btn) btn.removeAttribute('data-busy');
+    }
+  },
+
+  toggleComments: function (id) {
+    if (!id) return;
+    var nodes = document.querySelectorAll('.moment-social[data-moment-id="' + id + '"]');
+    if (!nodes.length) return;
+    var panel = nodes[0].querySelector('[data-moment-comments]');
+    if (!panel) return;
+    var willOpen = !this.open[id];
+    this.open[id] = willOpen;
+    panel.hidden = !willOpen;
+    if (willOpen) {
+      if (this.comments[id]) this.renderComments(id, panel);
+      else this.loadComments(id);
+    }
+  },
+
+  loadComments: async function (id) {
+    var self = this;
+    var panel = document.querySelector('.moment-social[data-moment-id="' + id + '"] [data-moment-comments]');
+    if (!panel) return;
+    panel.hidden = false;
+    panel.innerHTML = '<div class="moment-comments-loading">评论加载中…</div>';
+    try {
+      var res = await fetch(this.apiBase() + '/api/moments/comments?momentId=' + encodeURIComponent(id) + '&_t=' + Date.now(), { cache: 'no-store' });
+      var payload = await res.json().catch(function () { return {}; });
+      if (!res.ok || !payload.ok) throw new Error((payload && payload.error) || 'Failed');
+      self.comments[id] = Array.isArray(payload.data) ? payload.data : [];
+      self.data[id] = Object.assign({ likes: 0, liked: false }, self.stat(id), { comments: self.comments[id].length });
+      self.applyStat(id);
+      self.renderComments(id, panel);
+    } catch (e) {
+      panel.innerHTML = '<div class="moment-comments-loading">评论加载失败，<button type="button" class="moment-text-btn" onclick="momentSocial.loadComments(\'' + id + '\')">重试</button></div>';
+    }
+  },
+
+  commentNode: function (c, childrenMap, isChild, momentId) {
+    var author = escapeHtml(c.author || '匿名访客');
+    var replyBadge = c.parentAuthor
+      ? '<span class="moment-comment-reply-to">回复 <strong>@' + escapeHtml(c.parentAuthor) + '</strong></span>'
+      : '';
+    var adminReply = '';
+    if (c.replyContent) {
+      adminReply =
+        '<div class="moment-comment-admin-reply">' +
+          '<div class="moment-comment-head">' +
+            '<span class="moment-comment-author">' + escapeHtml(c.replyAuthor || SITE_CONFIG.owner || '博主') + '<span class="moment-admin-badge">博主</span></span>' +
+            '<span class="moment-comment-reply-to">回复 <strong>@' + author + '</strong></span>' +
+            '<time class="moment-comment-date">' + escapeHtml(c.replyDate || '') + '</time>' +
+          '</div>' +
+          '<div class="moment-comment-text">' + escapeHtml(c.replyContent) + '</div>' +
+        '</div>';
+    }
+    var children = sortOldestFirst(childrenMap[c.id] || []);
+    var childrenHtml = '';
+    for (var i = 0; i < children.length; i++) {
+      childrenHtml += this.commentNode(children[i], childrenMap, true, momentId);
+    }
+    return '<div class="moment-comment' + (isChild ? ' moment-comment-child' : '') + '">' +
+      '<div class="moment-comment-head">' +
+        '<span class="moment-comment-author">' + author + (c.isAdmin ? '<span class="moment-admin-badge">博主</span>' : '') + '</span>' +
+        replyBadge +
+        '<time class="moment-comment-date">' + escapeHtml(c.date || '') + '</time>' +
+        '<button type="button" class="moment-text-btn" onclick="momentSocial.setReply(\'' + momentId + '\', \'' + escapeHtml(c.id) + '\')">回复</button>' +
+      '</div>' +
+      '<div class="moment-comment-text">' + escapeHtml(c.content || '') + '</div>' +
+      adminReply +
+      childrenHtml +
+    '</div>';
+  },
+
+  renderComments: function (id, panel) {
+    var list = this.comments[id] || [];
+    var idMap = {};
+    for (var i = 0; i < list.length; i++) idMap[list[i].id] = list[i];
+    var roots = [];
+    var childrenMap = {};
+    for (var j = 0; j < list.length; j++) {
+      var c = list[j];
+      if (c.parentId && idMap[c.parentId]) {
+        if (!childrenMap[c.parentId]) childrenMap[c.parentId] = [];
+        childrenMap[c.parentId].push(c);
+        if (!c.parentAuthor) c.parentAuthor = idMap[c.parentId].author || '匿名访客';
+      } else {
+        roots.push(c);
+      }
+    }
+    roots = sortNewestFirst(roots);
+    var listHtml = '';
+    for (var k = 0; k < roots.length; k++) listHtml += this.commentNode(roots[k], childrenMap, false, id);
+    if (!listHtml) listHtml = '<div class="moment-comments-empty">还没有评论，来抢沙发～</div>';
+
+    var reply = this.reply[id];
+    var replyBar = reply
+      ? '<div class="moment-reply-bar">正在回复 <strong>@' + escapeHtml(reply.author) + '</strong><button type="button" class="moment-text-btn" onclick="momentSocial.cancelReply(\'' + id + '\')">取消</button></div>'
+      : '';
+    panel.innerHTML =
+      replyBar +
+      '<div class="moment-comment-list">' + listHtml + '</div>' +
+      '<form class="moment-comment-form" data-moment-form="' + id + '" onsubmit="momentSocial.submitComment(event, \'' + id + '\')">' +
+        '<input class="moment-comment-name" name="author" type="text" maxlength="32" placeholder="昵称" value="' + escapeHtml(this.savedName()) + '" required />' +
+        '<div class="moment-comment-compose">' +
+          '<textarea class="moment-comment-textarea" name="content" maxlength="500" rows="2" placeholder="' + (reply ? '回复 @' + escapeHtml(reply.author) + '…' : '说点什么…') + '" required></textarea>' +
+          '<button class="moment-comment-send" type="submit">发送</button>' +
+        '</div>' +
+        '<input class="moment-comment-hp" name="website_hp" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" />' +
+        '<div class="moment-comment-feedback" role="status"></div>' +
+      '</form>';
+    if (reply) {
+      var ta = panel.querySelector('.moment-comment-textarea');
+      if (ta) ta.focus();
+    }
+  },
+
+  setReply: function (id, commentId) {
+    if (!id || !commentId) return;
+    var list = this.comments[id] || [];
+    var target = null;
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].id) === String(commentId)) { target = list[i]; break; }
+    }
+    if (!target) return;
+    this.reply[id] = { id: target.id, author: target.author || '匿名访客' };
+    var wrap = document.querySelector('.moment-social[data-moment-id="' + id + '"]');
+    var panel = wrap ? wrap.querySelector('[data-moment-comments]') : null;
+    if (panel) {
+      panel.hidden = false;
+      this.open[id] = true;
+      this.renderComments(id, panel);
+    }
+  },
+
+  cancelReply: function (id) {
+    delete this.reply[id];
+    var wrap = document.querySelector('.moment-social[data-moment-id="' + id + '"]');
+    var panel = wrap ? wrap.querySelector('[data-moment-comments]') : null;
+    if (panel) this.renderComments(id, panel);
+  },
+
+  submitComment: async function (ev, id) {
+    if (ev) ev.preventDefault();
+    var form = ev && ev.target ? ev.target : null;
+    if (!form) return;
+    var authorEl = form.querySelector('[name="author"]');
+    var contentEl = form.querySelector('[name="content"]');
+    var hpEl = form.querySelector('[name="website_hp"]');
+    var feedback = form.querySelector('.moment-comment-feedback');
+    var btn = form.querySelector('.moment-comment-send');
+    var author = authorEl ? authorEl.value.trim() : '';
+    var content = contentEl ? contentEl.value.trim() : '';
+    if (!author || !content) {
+      if (feedback) feedback.textContent = '请填写昵称和评论内容';
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = '发送中…'; }
+    if (feedback) feedback.textContent = '';
+    this.rememberName(author);
+    var reply = this.reply[id] || null;
+    try {
+      var res = await fetch(this.apiBase() + '/api/moments/comments/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          momentId: id,
+          parentId: reply ? reply.id : '',
+          parentAuthor: reply ? reply.author : '',
+          author: author,
+          content: content,
+          website_hp: hpEl ? hpEl.value : ''
+        })
+      });
+      var payload = await res.json().catch(function () { return {}; });
+      if (!res.ok || !payload.ok) {
+        var err = new Error((payload && payload.error) || '提交失败，请稍后再试');
+        err.status = res.status;
+        err.retryAfter = payload && payload.retryAfter;
+        throw err;
+      }
+      this.comments[id] = Array.isArray(payload.data) ? payload.data : (this.comments[id] || []);
+      delete this.reply[id];
+      this.data[id] = Object.assign({ likes: 0, liked: false }, this.stat(id), { comments: this.comments[id].length });
+      this.applyStat(id);
+      var wrap = form.closest('.moment-social');
+      var panel = wrap ? wrap.querySelector('[data-moment-comments]') : null;
+      if (panel) this.renderComments(id, panel);
+    } catch (e) {
+      if (feedback) {
+        feedback.textContent = e.status === 429
+          ? (e.message || '发送太快啦，请稍后再试') + (e.retryAfter ? '（' + e.retryAfter + ' 秒）' : '')
+          : (e.message || '网络不太顺畅，请稍后再试');
+      }
+      if (btn) { btn.disabled = false; btn.textContent = '发送'; }
+    }
+  }
+};
+
 var router = {
   current: 'home',
   signatures: {},
@@ -1108,6 +1444,12 @@ var router = {
       } else if (inner) {
         try { window.history.replaceState(null, '', '/' + inner); } catch (e) {}
       }
+    }
+    // 直达自定义栏目路径时，栏目配置尚未到达会先被当成首页并改写 URL；这里先等配置。
+    var firstSeg = '';
+    try { firstSeg = String(window.location.pathname || '/').replace(/^\/+/, '').split('/')[0]; } catch (e) {}
+    if (firstSeg && firstSeg !== 'post' && !SITE_CONFIG.hasConfig && !routeToTab(firstSeg)) {
+      await this.waitSiteReady();
     }
     var r = this.parseRoute();
     if (r.tab === 'post') await this.waitSiteReady();
@@ -1944,13 +2286,28 @@ renderLinksApplyView: function (container) {
       listHtml = '<div class="moments-feed">';
       for (var i = 0; i < sortedMoments.length; i++) {
         var m = sortedMoments[i];
+        var mid = escapeHtml(m.id || '');
         listHtml +=
-          '<article class="moment-item">' +
+          '<article class="moment-item" data-moment="' + mid + '">' +
             '<div class="moment-meta">' +
               '<span>' + escapeHtml(m.date || '') + '</span>' +
               (m.tag ? '<span>#' + escapeHtml(m.tag) + '</span>' : '') +
             '</div>' +
             '<div class="moment-body">' + renderMarkdown(m.content) + '</div>' +
+            '<div class="moment-social" data-moment-id="' + mid + '">' +
+              '<div class="moment-social-actions">' +
+                '<button type="button" class="moment-action" data-moment-like="' + mid + '" data-liked="false" onclick="momentSocial.toggleLike(\'' + mid + '\', this)" aria-label="点赞">' +
+                  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.2-4.5-9.5-8.6C.8 9.1 2.4 5.2 6.1 4.5c2.1-.4 4.1.5 5.4 2.2l.5.7.5-.7c1.3-1.7 3.3-2.6 5.4-2.2 3.7.7 5.3 4.6 3.6 7.9C19.2 16.5 12 21 12 21z"/></svg>' +
+                  '<span data-moment-like-count>0</span><span class="moment-action-label">赞</span>' +
+                '</button>' +
+                '<button type="button" class="moment-action" onclick="momentSocial.toggleComments(\'' + mid + '\')" aria-label="评论">' +
+                  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4l4 4 4-4h4a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-2 12H6V6h12z"/></svg>' +
+                  '<span data-moment-comment-count>0</span><span class="moment-action-label">评论</span>' +
+                '</button>' +
+              '</div>' +
+              '<div class="moment-likes-line" data-moment-likes-line hidden></div>' +
+              '<div class="moment-comments" data-moment-comments hidden></div>' +
+            '</div>' +
           '</article>';
       }
       listHtml += '</div>';
@@ -1958,6 +2315,7 @@ renderLinksApplyView: function (container) {
       listHtml = '<div class="empty-box">暂无瞬间动态</div>';
     }
     container.innerHTML = '<div class="module-header"><h1 class="module-title">瞬间</h1></div>' + listHtml;
+    momentSocial.mount();
   },
 
   renderToolsView: function (container, tools) {

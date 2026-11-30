@@ -40,3 +40,6 @@ Thumbs.db
 
 # MkDocs 构建产物
 site/
+
+# Wrangler 本地缓存
+.wrangler/

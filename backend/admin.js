@@ -36,6 +36,14 @@ function setSidebarAvatar(text) {
 function adminDateMsOf(item) {
   var raw = String((item && item.date) || '').trim();
   if (raw) {
+    var m = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (m) {
+      var hh = m[2] ? (m[2].length === 1 ? '0' + m[2] : m[2]) : '00';
+      var mm = m[3] || '00';
+      var ss = m[4] || '00';
+      var parsed = Date.parse(m[1] + 'T' + hh + ':' + mm + ':' + ss + '+08:00');
+      if (!isNaN(parsed)) return parsed;
+    }
     var iso = raw.replace(' ', 'T');
     if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) iso += 'T00:00:00+08:00';
     else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(iso)) iso += '+08:00';
@@ -1013,7 +1021,9 @@ var cms = {
       } else if (this.mod === 'comments') {
         var prefix = item.parentId ? ('[回复 @' + (item.parentAuthor || '访客') + '] ') : '';
         title = prefix + (item.author || '匿名') + ': ' + String(item.content || '').slice(0, 18);
-        sub = 'article/' + (item.postId || '-') + '/comments.json · ' + (item.date || '');
+        sub = item.kind === 'moment'
+          ? '瞬间/' + (item.targetId || item.postId || '-') + ' · ' + (item.date || '')
+          : 'article/' + (item.postId || '-') + '/comments.json · ' + (item.date || '');
         var isApproved = item.status === 'approved';
         var replyMark = item.replyContent ? ' · 已回复' : '';
         badgeHtml = '<span class="probe-badge" data-ok="' + (isApproved ? 'true' : 'warn') + '">' + (isApproved ? '已通过' : '待审核') + replyMark + '</span>';
@@ -1083,13 +1093,15 @@ var cms = {
         ? '<div>层级类型：<strong>层中层子回复</strong>（回复给 <strong>@' + this.escape(c.parentAuthor || '访客') + '</strong>，父评论 ID：' + this.escape(c.parentId) + '）</div>'
         : '<div>层级类型：<strong>主评论（顶层）</strong></div>';
 
-      document.getElementById('editor-title').textContent = '评论审核与回复';
-      document.getElementById('editing-id').textContent = 'article/' + c.postId + '/comments.json';
+      document.getElementById('editor-title').textContent = c.kind === 'moment' ? '瞬间评论管理' : '评论审核与回复';
+      document.getElementById('editing-id').textContent = c.kind === 'moment'
+        ? 'moments/' + (c.targetId || c.postId) + '/comments.json'
+        : 'article/' + c.postId + '/comments.json';
 
       container.innerHTML =
         '<div class="probe-live-box">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;">' +
-            '<strong>所属文章：' + this.escape(c.postTitle || c.postId) + ' (' + this.escape(c.postId) + ')</strong>' +
+            '<strong>' + (c.kind === 'moment' ? '所属瞬间：' : '所属文章：') + this.escape(c.postTitle || c.postId) + (c.kind === 'moment' ? '' : ' (' + this.escape(c.postId) + ')') + '</strong>' +
             '<span class="probe-badge" data-ok="' + (isApproved ? 'true' : 'warn') + '">' + (isApproved ? '已审核通过（前端展示中）' : '待审核（前端未展示）') + '</span>' +
           '</div>' +
           parentInfoHtml +
