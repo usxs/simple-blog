@@ -10,13 +10,21 @@
 import { renderMarkdown } from '../_markdown.js';
 
 const DEFAULTS = {
-  siteUrl: 'https://example.com',
-  apiBase: 'https://api.example.com',
+  siteUrl: '',
+  apiBase: '',
   siteName: '站点',
   siteBio: '这里是我的个人博客，记录技术、折腾与生活。'
 };
 
 const cfg = Object.assign({}, DEFAULTS);
+
+function applyRequest(context) {
+  try {
+    const u = new URL(context.request.url);
+    if (!cfg.siteUrl) cfg.siteUrl = u.origin;
+    if (!cfg.apiBase) cfg.apiBase = 'https://api.' + u.hostname.replace(/^www\./, '');
+  } catch (e) { /* keep defaults */ }
+}
 
 function applyEnv(env) {
   const e = env || {};
@@ -29,6 +37,7 @@ function applyEnv(env) {
 // 读取后端 /api/site（后台「管理」页可改站点名/简介），失败时保持默认值
 async function applyRemoteSite(env) {
   const e = env || {};
+  if (!cfg.apiBase) return;
   try {
     const res = await fetch(cfg.apiBase + '/api/site', { cf: { cacheTtl: 300, cacheEverything: true } });
     if (res.ok) {
@@ -181,6 +190,7 @@ function buildArticleHtml(indexHtml, post, postUrl) {
 
 export async function onRequestGet(context) {
   try {
+    applyRequest(context);
     applyEnv(context.env);
     await applyRemoteSite(context.env);
     const segs = Array.isArray(context.params.slug) ? context.params.slug : [context.params.slug];

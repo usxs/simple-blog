@@ -2,15 +2,21 @@
 // 后端每次发布/删除文章后 sitemap 立即变化，这里加 5 分钟边缘缓存减轻后端压力。
 //
 // 可用环境变量：API_BASE_URL（后端域名）、SITE_URL（站点主域名）
-const DEFAULTS = {
-  apiBase: 'https://api.example.com',
-  siteUrl: 'https://example.com'
-};
+function requestOrigin(context) {
+  try { return new URL(context.request.url).origin; } catch (e) { return ''; }
+}
+
+function requestApiBase(context) {
+  try { return 'https://api.' + new URL(context.request.url).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+}
 
 export async function onRequest(context) {
   const env = (context && context.env) || {};
-  const apiBase = String(env.API_BASE_URL || DEFAULTS.apiBase).replace(/\/+$/, '');
-  const siteUrl = String(env.SITE_URL || DEFAULTS.siteUrl).replace(/\/+$/, '');
+  const apiBase = String(env.API_BASE_URL || requestApiBase(context)).replace(/\/+$/, '');
+  const siteUrl = String(env.SITE_URL || requestOrigin(context)).replace(/\/+$/, '');
+  if (!apiBase || !siteUrl) {
+    return new Response('sitemap unavailable', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
 
   try {
     const upstream = await fetch(apiBase + '/sitemap.xml', {

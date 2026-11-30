@@ -1,9 +1,15 @@
 // 栏目页元信息注入：支持后台自定义路径（/moments → /diary 等）与栏目改名。
 // 页面结构仍由前端 SPA 渲染（UI 不变），这里只把专属的 title/description/canonical/og 注入 index.html。
-const SITE_URL = 'https://example.com';
 const SITE_NAME = '站点';
 const SITE_BIO = '这里是我的个人博客，记录技术、折腾与生活。';
-const API_BASE = 'https://api.example.com';
+
+function requestOrigin(context) {
+  try { return new URL(context.request.url).origin; } catch (e) { return ''; }
+}
+
+function requestHost(context) {
+  try { return new URL(context.request.url).hostname; } catch (e) { return ''; }
+}
 
 const DEFAULT_MODULES = {
   posts:   { name: '文章',   route: 'posts',   desc: '全部文章列表：网络基础设施、容器化部署、系统架构与日常折腾记录。' },
@@ -17,15 +23,18 @@ const DEFAULT_MODULES = {
 
 const siteMeta = { name: SITE_NAME, bio: SITE_BIO };
 
-function apiBase(env) {
-  return String((env && env.API_BASE_URL) || API_BASE).replace(/\/+$/, '');
+function apiBase(env, context) {
+  const configured = String((env && env.API_BASE_URL) || '').replace(/\/+$/, '');
+  if (configured) return configured;
+  const host = requestHost(context).replace(/^www\./, '');
+  return host ? 'https://api.' + host : 'http://127.0.0.1:33001';
 }
 
 // 读取站点配置（后台可改名 / 改栏目名 / 改栏目路径），失败时用内置默认值
-async function loadSite(env) {
-  const site = { name: SITE_NAME, bio: SITE_BIO, url: SITE_URL, modules: null };
+async function loadSite(env, context) {
+  const site = { name: SITE_NAME, bio: SITE_BIO, url: requestOrigin(context), modules: null };
   try {
-    const res = await fetch(apiBase(env) + '/api/site', { cf: { cacheTtl: 300, cacheEverything: true } });
+    const res = await fetch(apiBase(env, context) + '/api/site', { cf: { cacheTtl: 300, cacheEverything: true } });
     if (res.ok) {
       const data = await res.json();
       if (data && data.ok && data.site) {
@@ -90,7 +99,7 @@ function buildListMetaHtml(indexHtml, mod, site) {
   if (!mod) return null;
   const title = esc(mod.name + ' · ' + site.name);
   const desc = esc(mod.desc);
-  const url = (site.url || SITE_URL).replace(/\/+$/, '') + '/' + mod.route;
+  const url = (site.url || requestOrigin(context)).replace(/\/+$/, '') + '/' + mod.route;
 
   const steps = [
     [/<title>[\s\S]*?<\/title>/, '<title>' + title + '</title>'],
@@ -122,7 +131,7 @@ export async function onRequestGet(context) {
   try {
     const seg = String((context.params && context.params.page) || '').replace(/^\/+|\/+$/g, '');
     if (!seg) return context.next();
-    const site = await loadSite(context.env);
+    const site = await loadSite(context.env, context);
     const mod = moduleByPath(site, seg);
     if (!mod || !mod.enabled) return context.next(); // 未知或已关闭的栏目交给 SPA 兜底
 
