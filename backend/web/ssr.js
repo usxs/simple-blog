@@ -106,7 +106,7 @@ function lastmodOf(ms) {
 function siteInfo() {
   const cfg = site.getSite() || {};
   return {
-    name: String(cfg.name || process.env.SITE_NAME || '简单博客'),
+    name: String(cfg.name || process.env.SITE_NAME || '站点'),
     bio: String(cfg.subtitle || process.env.SITE_SUBTITLE || '这里是我的个人博客，记录技术、折腾与生活。'),
     modules: cfg.modules || null
   };
@@ -115,7 +115,39 @@ function siteInfo() {
 function siteUrl(host) {
   const fromEnv = String(process.env.SITE_PUBLIC_URL || '').replace(/\/+$/, '');
   if (fromEnv && fromEnv !== 'https://example.com') return fromEnv;
-  return 'http://' + String(host || '127.0.0.1');
+  if (!host) return '';
+  return 'http://' + String(host);
+}
+
+// 首页/SPA 骨架也按站点配置注入品牌，避免未执行 JS 时仍看到模板默认名。
+// 文章页/列表页随后会用自己的 meta 覆盖这里注入的 title/description。
+function applySiteShell(html) {
+  if (!html) return html;
+  const cfg = site.getSite() || {};
+  const info = siteInfo();
+  const name = String(info.name || '站点');
+  const bio = String(info.bio || '');
+  const avatar = String(cfg.avatarText || Array.from(name)[0] || '站');
+  const base = siteUrl('');
+  const escAttr = (v) => esc(v).replace(/"/g, '&quot;');
+  let out = String(html);
+  out = out.replace(/<title>[^<]*<\/title>/, '<title>' + esc(name) + '</title>');
+  out = out.replace(/(<meta name="description" content=")[^"]*(")/, function (_, a, b) { return a + escAttr(bio) + b; });
+  out = out.replace(/(<meta name="author" content=")[^"]*(")/, function (_, a, b) { return a + escAttr(name) + b; });
+  out = out.replace(/(<link rel="canonical" href=")[^"]*(")/, function (_, a, b) { return a + escAttr(base + '/') + b; });
+  out = out.replace(/(<meta property="og:site_name" content=")[^"]*(")/, function (_, a, b) { return a + escAttr(name) + b; });
+  out = out.replace(/(<meta property="og:title" content=")[^"]*(")/, function (_, a, b) { return a + escAttr(name) + b; });
+  out = out.replace(/(<meta property="og:description" content=")[^"]*(")/, function (_, a, b) { return a + escAttr(bio) + b; });
+  out = out.replace(/(<meta property="og:url" content=")[^"]*(")/, function (_, a, b) { return a + escAttr(base + '/') + b; });
+  out = out.replace(/(<meta name="twitter:title" content=")[^"]*(")/, function (_, a, b) { return a + escAttr(name) + b; });
+  out = out.replace(/(<meta name="twitter:description" content=")[^"]*(")/, function (_, a, b) { return a + escAttr(bio) + b; });
+  out = out.replace(/("name":")[^"]*(")/, function (_, a, b) { return a + escAttr(name) + b; });
+  out = out.replace(/("url":")[^"]*(")/, function (_, a, b) { return a + escAttr(base + '/') + b; });
+  out = out.replace(/(<div class="sidebar-avatar" id="site-avatar"[^>]*>)[^<]*(<\/div>)/, function (_, a, b) { return a + esc(avatar) + b; });
+  out = out.replace(/(<div class="sidebar-name" id="site-name"[^>]*>)[^<]*(<\/div>)/, function (_, a, b) { return a + esc(name) + b; });
+  out = out.replace(/(<strong id="footer-owner"[^>]*>)[^<]*(<\/strong>)/, function (_, a, b) { return a + esc(name) + b; });
+  out = out.replace(/(<div class="ext-modal-url" id="ext-modal-url">)[^<]*(<\/div>)/, function (_, a, b) { return a + esc(base || name) + b; });
+  return out;
 }
 
 // ---------- 文章页 ----------
@@ -291,7 +323,7 @@ function findPost(id) {
  * @returns {{ status: number, html: string, cache: string } | null} null 表示交给 SPA 骨架兜底
  */
 function render(pathname, opts) {
-  const indexHtml = readIndexHtml();
+  const indexHtml = applySiteShell(readIndexHtml());
   if (!indexHtml) return null;
   const o = opts || {};
   const info = siteInfo();
@@ -329,9 +361,9 @@ function render(pathname, opts) {
   return null;
 }
 
-/** 首页 / SPA 兜底：原样返回骨架 */
+/** 首页 / SPA 兜底：按站点配置注入品牌后返回骨架 */
 function shell() {
-  return readIndexHtml();
+  return applySiteShell(readIndexHtml());
 }
 
 module.exports = {

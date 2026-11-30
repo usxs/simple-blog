@@ -35,9 +35,9 @@ services:
       PROBE_PROVIDER: ${PROBE_PROVIDER:-cf}
       PROBE_URL: ${PROBE_URL:-}
       PROBE_PANEL_URL: ${PROBE_PANEL_URL:-}
-      SITE_NAME: ${SITE_NAME:-简单博客}
+      SITE_NAME: ${SITE_NAME:-站点}
       SITE_AVATAR: ${SITE_AVATAR:-简}
-      SITE_TITLE: ${SITE_TITLE:-简单博客}
+      SITE_TITLE: ${SITE_TITLE:-站点}
       SITE_SUBTITLE: ${SITE_SUBTITLE:-这里是我的个人博客，记录技术、折腾与生活。}
       SITE_GITHUB: ${SITE_GITHUB:-}
       SITE_X: ${SITE_X:-}

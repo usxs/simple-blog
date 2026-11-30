@@ -26,6 +26,12 @@ const turnstile = require('./backend/turnstile');
 let pendingSubmits = 0;
 const MAX_PENDING_SUBMITS = 20;
 
+// 瞬间评论限流：同一 IP 10 秒 1 条、每小时 20 条、每天 100 条
+const momentRateStore = new Map();
+const MOMENT_COMMENT_INTERVAL = 10 * 1000;
+const MOMENT_COMMENT_HOUR_LIMIT = 20;
+const MOMENT_COMMENT_DAY_LIMIT = 100;
+
 // 后台登录失败计数：同一 IP 连续失败到阈值时给站长推送一次提醒
 const loginFailures = new Map();
 const LOGIN_ALERT_THRESHOLD = 5;
@@ -258,6 +264,29 @@ function serveSingleFile(res, filePath, contentType) {
   res.end(fs.readFileSync(filePath));
 }
 
+// 瞬间评论对外只返回已通过审核的楼层；父评论同样需要在列表里
+function publicMomentComments(momentId) {
+  const list = storage.readMomentComments(momentId);
+  const approvedIds = new Set(list.filter(c => c.status === 'approved').map(c => String(c.id)));
+  return list
+    .filter(c => c.status === 'approved' && (!c.parentId || approvedIds.has(String(c.parentId))))
+    .map(c => ({
+      id: c.id,
+      postId: storage.momentThreadId(momentId),
+      parentId: c.parentId || '',
+      parentAuthor: c.parentAuthor || '',
+      author: c.author,
+      date: c.date,
+      mtime: c.mtime || 0,
+      content: c.content,
+      isAdmin: Boolean(c.isAdmin),
+      replyContent: c.replyContent || '',
+      replyAuthor: c.replyAuthor || '',
+      replyDate: c.replyDate || '',
+      isAdminReply: Boolean(c.replyContent)
+    }));
+}
+
 const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url, 'http://localhost');
   const pathname = reqUrl.pathname.replace(/\/+$/, '') || '/';
@@ -268,6 +297,7 @@ const server = http.createServer((req, res) => {
     pathname.startsWith('/api/captcha') ||
     pathname.startsWith('/api/site') ||
     pathname.startsWith('/api/comments') ||
+    pathname.startsWith('/api/moments') ||
     pathname.startsWith('/api/sync') ||
     pathname.startsWith('/api/search') ||
     pathname.startsWith('/api/links') ||
@@ -323,6 +353,19 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && (pathname === '/app.js' || pathname === '/style.css' || pathname === '/status.css' || pathname === '/status.js')) {
     res.setHeader('Cache-Control', pathname === '/status.css' || pathname === '/status.js' ? 'public, max-age=3600' : assetCacheOf(reqUrl));
     return serveSingleFile(res, path.join(WEB_DIR, pathname.slice(1)), MIME_MAP[path.extname(pathname)]);
+  }
+  // manifest 由站点配置实时生成：改站名后无需重新部署静态文件
+  if (req.method === 'GET' && pathname === '/manifest.webmanifest') {
+    const cfg = site.getSite() || {};
+    const name = String(cfg.name || '站点');
+    let manifest = {};
+    try {
+      manifest = JSON.parse(fs.readFileSync(path.join(WEB_DIR, 'manifest.webmanifest'), 'utf8'));
+    } catch (e) { manifest = {}; }
+    manifest.name = name;
+    manifest.short_name = name;
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=60' });
+    return res.end(JSON.stringify(manifest));
   }
   // 搜索引擎与浏览器直接请求的站点图标（含 /favicon.ico），必须由主站真实返回而不是 404
   if (req.method === 'GET' && PUBLIC_ICON_FILES.has(pathname)) {
@@ -381,7 +424,7 @@ const server = http.createServer((req, res) => {
     const publicBase = String(process.env.SITE_PUBLIC_URL || PUBLIC_SITE_URL || '').replace(/\/+$/, '');
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end(
-      '# 简单博客（V3 单体版）：站点允许抓取，后台与接口不暴露\n' +
+      '# 站点（V3 单体版）：站点允许抓取，后台与接口不暴露\n' +
       'User-agent: *\n' +
       'Allow: /\n' +
       'Disallow: ' + adminPath + '\n' +
@@ -969,6 +1012,145 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // 5.5 瞬间互动：所有瞬间的点赞 / 评论计数（批量）
+  if (req.method === 'GET' && pathname === '/api/moments/social') {
+    const visitorId = String(reqUrl.searchParams.get('vid') || '').trim().slice(0, 80);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ok: true, data: storage.readMomentSocial(visitorId) }));
+  }
+
+  // 5.6 某个瞬间的已通过评论（含站长回复与楼中楼）
+  if (req.method === 'GET' && pathname === '/api/moments/comments') {
+    const rawMomentId = String(reqUrl.searchParams.get('momentId') || '').trim();
+    const momentId = rawMomentId ? sanitizeId(rawMomentId) : '';
+    if (!momentId || !storage.momentExists(momentId)) {
+      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ ok: false, error: '瞬间不存在' }));
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ok: true, data: publicMomentComments(momentId) }));
+  }
+
+  // 5.7 点赞 / 取消点赞（匿名访客，浏览器 localStorage 里保存 visitorId）
+  if (req.method === 'POST' && pathname === '/api/moments/like') {
+    let body = '';
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > 8 * 1024) { req.destroy(); return; }
+      body += chunk;
+    });
+    req.on('end', () => {
+      let data = {};
+      try { data = JSON.parse(body || '{}'); } catch (e) { data = {}; }
+      const rawMomentId = String(data.momentId || '').trim();
+      const momentId = rawMomentId ? sanitizeId(rawMomentId) : '';
+      const visitorId = String(data.visitorId || '').trim().slice(0, 80);
+      if (!momentId || !visitorId) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: '参数不完整' }));
+      }
+      const result = storage.toggleMomentLike(momentId, visitorId);
+      if (!result.ok) {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(result));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(result));
+    });
+    return;
+  }
+
+  // 5.8 瞬间评论提交：朋友圈式即显（status=approved），轻量限流 + 蜜罐
+  if (req.method === 'POST' && pathname === '/api/moments/comments/submit') {
+    const ip = getClientIp(req);
+    const now = Date.now();
+    const rec = momentRateStore.get(ip) || { lastSubmit: 0, countHour: 0, hourStart: now, countDay: 0, dayStart: now };
+    const tooMany = (message, retryAfter) => {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': String(retryAfter || 10) });
+      res.end(JSON.stringify({ ok: false, error: message, retryAfter: retryAfter || 10 }));
+    };
+    if (now - rec.lastSubmit < MOMENT_COMMENT_INTERVAL) {
+      return tooMany('发送太快啦，请稍等几秒再评论', Math.ceil((MOMENT_COMMENT_INTERVAL - (now - rec.lastSubmit)) / 1000));
+    }
+    if (now - rec.hourStart > 3600 * 1000) { rec.hourStart = now; rec.countHour = 0; }
+    if (rec.countHour >= MOMENT_COMMENT_HOUR_LIMIT) return tooMany('评论太频繁，请稍后再试', 600);
+    if (now - rec.dayStart > 24 * 3600 * 1000) { rec.dayStart = now; rec.countDay = 0; }
+    if (rec.countDay >= MOMENT_COMMENT_DAY_LIMIT) return tooMany('今天的评论次数已达上限，请明天再来', 3600);
+
+    let body = '';
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > 32 * 1024) { req.destroy(); return; }
+      body += chunk;
+    });
+    req.on('end', async () => {
+      let data = {};
+      try { data = JSON.parse(body || '{}'); } catch (e) { data = {}; }
+      if (data.website_hp) {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+      const rawMomentId = String(data.momentId || '').trim();
+      const momentId = rawMomentId ? sanitizeId(rawMomentId) : '';
+      if (!momentId || !storage.momentExists(momentId)) {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: '瞬间不存在' }));
+      }
+      const author = String(data.author || '').trim().slice(0, 32);
+      const content = String(data.content || '').trim().slice(0, 500);
+      const contact = String(data.contact || '').trim().slice(0, 80);
+      const parentId = String(data.parentId || '').trim().slice(0, 64);
+      if (!author || !content) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: '昵称和评论内容不能为空' }));
+      }
+      const newComment = {
+        id: 'mcmt-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex'),
+        postId: storage.momentThreadId(momentId),
+        parentId: '',
+        parentAuthor: '',
+        author: author,
+        contact: contact,
+        content: content,
+        ip: ip,
+        date: cnNowStamp(),
+        mtime: now,
+        status: 'approved',
+        isAdmin: false,
+        replyAuthor: '',
+        replyContent: '',
+        replyDate: ''
+      };
+      let parentError = '';
+      await storage.mutateMomentComments(momentId, (list) => {
+        if (parentId) {
+          const parent = list.find(c => String(c.id) === parentId && c.status === 'approved');
+          if (!parent) {
+            parentError = '要回复的评论不存在或已被删除';
+            return { changed: false };
+          }
+          newComment.parentId = String(parent.id);
+          newComment.parentAuthor = String(data.parentAuthor || parent.author || '匿名访客').slice(0, 32);
+        }
+        list.unshift(newComment);
+        return { changed: true };
+      });
+      if (parentError) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: parentError }));
+      }
+      rec.lastSubmit = now;
+      rec.countHour += 1;
+      rec.countDay += 1;
+      momentRateStore.set(ip, rec);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, comment: newComment, data: publicMomentComments(momentId) }));
+    });
+    return;
+  }
+
   // 6. 校验登录会话
   if (req.method === 'GET' && pathname === '/api/verify') {
     const session = auth.getSession(req);
@@ -1402,7 +1584,7 @@ const server = http.createServer((req, res) => {
           if (item.status) target.status = item.status;
           if (item.replyContent !== undefined) {
             target.replyContent = String(item.replyContent || '').trim();
-            target.replyAuthor = String(item.replyAuthor || '简单博客').trim() || '简单博客';
+            target.replyAuthor = String(item.replyAuthor || '站点').trim() || '站点';
             target.replyDate = target.replyContent ? cnNowStamp() : '';
           }
 

@@ -1,6 +1,6 @@
 {
-  "name": "简单博客",
-  "short_name": "简单博客",
+  "name": "站点",
+  "short_name": "站点",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

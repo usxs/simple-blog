@@ -91,6 +91,16 @@ CREATE TABLE IF NOT EXISTS comments (
 
 CREATE INDEX IF NOT EXISTS idx_comments_post ON comments (post_id);
 
+-- 瞬间点赞：匿名 visitorId（浏览器 localStorage）+ 目标瞬间，复合主键天然去重
+CREATE TABLE IF NOT EXISTS moment_likes (
+  moment_id TEXT NOT NULL,
+  visitor_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (moment_id, visitor_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_moment_likes_moment ON moment_likes (moment_id);
+
 CREATE TABLE IF NOT EXISTS module_items (
   module TEXT NOT NULL,
   id TEXT NOT NULL,

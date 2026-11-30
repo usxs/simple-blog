@@ -239,9 +239,26 @@ function readAllCommentsAcrossArticles() {
         for (let j = 0; j < cmts.length; j++) {
           const c = cmts[j];
           c.postId = postId;
+          c.kind = 'post';
+          c.targetId = postId;
           c.postTitle = titleMap[postId] || postId;
           all.push(c);
         }
+      }
+    }
+    const musings = readMusings();
+    for (let i = 0; i < musings.length; i++) {
+      const m = musings[i];
+      const threadId = momentThreadId(m.id);
+      const cmts = readMomentComments(m.id);
+      const label = String(m.title || excerptOf(m.content || '', 30) || m.id);
+      for (let j = 0; j < cmts.length; j++) {
+        const c = cmts[j];
+        c.postId = threadId;
+        c.kind = 'moment';
+        c.targetId = m.id;
+        c.postTitle = '瞬间 · ' + label;
+        all.push(c);
       }
     }
     return sortNewestFirst(all);
@@ -337,8 +354,16 @@ function deleteItem(mod, id, options) {
     return { ok: true, list: readArticles() };
   }
   if (mod === 'moments') {
-    const filePath = path.join(MUSINGS_DIR, sanitizeId(id) + '.md');
+    const safeId = sanitizeId(id);
+    const filePath = path.join(MUSINGS_DIR, safeId + '.md');
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    const commentDir = path.join(MUSINGS_DIR, safeId);
+    if (fs.existsSync(commentDir)) fs.rmSync(commentDir, { recursive: true, force: true });
+    const likes = readMomentLikesStore();
+    if (Object.prototype.hasOwnProperty.call(likes, safeId)) {
+      delete likes[safeId];
+      writeMomentLikesStore(likes);
+    }
     return { ok: true, list: readMusings() };
   }
   if (mod === 'comments') {
@@ -399,6 +424,14 @@ module.exports = {
   writeFileAtomic,
   withWriteLock,
   mutatePostComments,
+  momentThreadId,
+  momentExists,
+  readMomentComments,
+  saveMomentComments,
+  mutateMomentComments,
+  momentLikeCount,
+  toggleMomentLike,
+  readMomentSocial,
   summarizeItem,
   excerptOf,
   searchArticles,

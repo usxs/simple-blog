@@ -175,7 +175,7 @@ function normalizeMail(src) {
     user: str(item.user, process.env.SMTP_USER || '', LIMITS.user),
     pass: str(item.pass, process.env.SMTP_PASS || '', LIMITS.pass),
     from: str(item.from, process.env.SMTP_FROM || '', LIMITS.from),
-    fromName: str(item.fromName, process.env.SMTP_FROM_NAME || '简单博客', LIMITS.fromName)
+    fromName: str(item.fromName, process.env.SMTP_FROM_NAME || process.env.SITE_NAME || '站点', LIMITS.fromName)
   };
 }
 
@@ -185,7 +185,7 @@ function normalizeBark(src) {
     enabled: item.enabled === undefined ? false : !!item.enabled,
     server: str(item.server, process.env.BARK_SERVER || 'https://api.day.app', LIMITS.server).replace(/\/+$/, ''),
     key: str(item.key, process.env.BARK_KEY || '', LIMITS.key),
-    group: str(item.group, process.env.BARK_GROUP || '简单博客', LIMITS.group),
+    group: str(item.group, process.env.BARK_GROUP || process.env.SITE_NAME || '站点', LIMITS.group),
     level: ['active', 'passive', 'timeSensitive', 'critical'].indexOf(item.level) >= 0 ? item.level : 'active',
     sound: str(item.sound, '', 40)
   };

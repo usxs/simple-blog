@@ -19,6 +19,12 @@ const text = require('./text');
 
 const VARIANT = 'sqlite';
 
+// 瞬间评论复用 comments 表，用独立前缀区分文章评论线程
+const MOMENT_THREAD_PREFIX = 'moment__';
+function momentThreadId(momentId) {
+  return MOMENT_THREAD_PREFIX + sanitizeId(momentId);
+}
+
 // 与文件版保持一致的路径常量（升级、导出、备份代码会引用）
 const ROOT_DIR = path.resolve(__dirname, '..');
 const ARTICLE_DIR = path.join(ROOT_DIR, 'article');
@@ -195,10 +201,76 @@ function mutatePostComments(postId, mutator) {
   });
 }
 
+// ---- 瞬间互动：点赞 + 评论 ----
+function momentExists(id) {
+  return Boolean(db.get('SELECT 1 AS ok FROM moments WHERE id = ?', String(sanitizeId(id))));
+}
+
+function readMomentComments(momentId) {
+  return readPostComments(momentThreadId(momentId));
+}
+
+function saveMomentComments(momentId, commentsList) {
+  savePostComments(momentThreadId(momentId), commentsList);
+}
+
+function mutateMomentComments(momentId, mutator) {
+  return mutatePostComments(momentThreadId(momentId), mutator);
+}
+
+function momentLikeCount(momentId) {
+  const row = db.get('SELECT COUNT(*) AS n FROM moment_likes WHERE moment_id = ?', String(sanitizeId(momentId)));
+  return row ? Number(row.n) || 0 : 0;
+}
+
+function toggleMomentLike(momentId, visitorId) {
+  const mid = String(sanitizeId(momentId));
+  const vid = String(visitorId || '').trim().slice(0, 80);
+  if (!momentExists(mid)) return { ok: false, error: '瞬间不存在' };
+  if (!vid) return { ok: false, error: '缺少访客标识' };
+  let liked = false;
+  db.tx(() => {
+    const exists = db.get('SELECT 1 AS ok FROM moment_likes WHERE moment_id = ? AND visitor_id = ?', mid, vid);
+    if (exists) {
+      db.run('DELETE FROM moment_likes WHERE moment_id = ? AND visitor_id = ?', mid, vid);
+      liked = false;
+    } else {
+      db.run('INSERT OR IGNORE INTO moment_likes (moment_id, visitor_id, created_at) VALUES (?, ?, ?)', mid, vid, Date.now());
+      liked = true;
+    }
+  });
+  return { ok: true, liked: liked, likes: momentLikeCount(mid) };
+}
+
+// 一次性返回所有瞬间的点赞数、评论数与当前访客是否点过赞，供列表页批量渲染
+function readMomentSocial(visitorId) {
+  const vid = String(visitorId || '').trim().slice(0, 80);
+  const result = Object.create(null);
+  db.all('SELECT id FROM moments').forEach((row) => {
+    result[row.id] = { likes: 0, comments: 0, liked: false };
+  });
+  db.all('SELECT moment_id, COUNT(*) AS n FROM moment_likes GROUP BY moment_id').forEach((row) => {
+    if (result[row.moment_id]) result[row.moment_id].likes = Number(row.n) || 0;
+    else result[row.moment_id] = { likes: Number(row.n) || 0, comments: 0, liked: false };
+  });
+  db.all("SELECT post_id, COUNT(*) AS n FROM comments WHERE substr(post_id, 1, " + MOMENT_THREAD_PREFIX.length + ") = ? AND json_extract(data, '$.status') = 'approved' GROUP BY post_id", MOMENT_THREAD_PREFIX).forEach((row) => {
+    const mid = row.post_id.slice(MOMENT_THREAD_PREFIX.length);
+    if (result[mid]) result[mid].comments = Number(row.n) || 0;
+  });
+  if (vid) {
+    db.all('SELECT moment_id FROM moment_likes WHERE visitor_id = ?', vid).forEach((row) => {
+      if (result[row.moment_id]) result[row.moment_id].liked = true;
+    });
+  }
+  return result;
+}
+
 function readAllCommentsAcrossArticles() {
   const rows = db.all('SELECT post_id, data FROM comments ORDER BY seq ASC');
   const titles = Object.create(null);
   db.all('SELECT id, title FROM posts').forEach(r => { titles[r.id] = r.title; });
+  const momentTitles = Object.create(null);
+  db.all('SELECT id, content FROM moments').forEach(r => { momentTitles[r.id] = r.content; });
   const all = [];
   for (let i = 0; i < rows.length; i++) {
     let c;
@@ -206,7 +278,16 @@ function readAllCommentsAcrossArticles() {
       c = JSON.parse(rows[i].data);
     } catch (e) { continue; }
     c.postId = rows[i].post_id;
-    c.postTitle = titles[rows[i].post_id] || rows[i].post_id;
+    if (String(rows[i].post_id).indexOf(MOMENT_THREAD_PREFIX) === 0) {
+      const mid = String(rows[i].post_id).slice(MOMENT_THREAD_PREFIX.length);
+      c.kind = 'moment';
+      c.targetId = mid;
+      c.postTitle = '瞬间 · ' + String(momentTitles[mid] || mid).slice(0, 30);
+    } else {
+      c.kind = 'post';
+      c.targetId = rows[i].post_id;
+      c.postTitle = titles[rows[i].post_id] || rows[i].post_id;
+    }
     all.push(c);
   }
   return sortNewestFirst(all);
@@ -328,7 +409,12 @@ function deleteItem(mod, id, options) {
   }
 
   if (mod === 'moments') {
-    db.run('DELETE FROM moments WHERE id = ?', String(sanitizeId(id)));
+    const mid = String(sanitizeId(id));
+    db.tx(() => {
+      db.run('DELETE FROM moments WHERE id = ?', mid);
+      db.run('DELETE FROM comments WHERE post_id = ?', momentThreadId(mid));
+      db.run('DELETE FROM moment_likes WHERE moment_id = ?', mid);
+    });
     return { ok: true, list: readMusings() };
   }
 
@@ -382,6 +468,14 @@ module.exports = {
   writeFileAtomic,
   withWriteLock,
   mutatePostComments,
+  momentThreadId,
+  momentExists,
+  readMomentComments,
+  saveMomentComments,
+  mutateMomentComments,
+  momentLikeCount,
+  toggleMomentLike,
+  readMomentSocial,
   summarizeItem,
   excerptOf,
   searchArticles,

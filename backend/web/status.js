@@ -12,11 +12,11 @@
     d.setAttribute('data-theme', 'light');
   }
 
-  function paintFavicon() {
+  function paintFavicon(text) {
     var link = document.getElementById('status-favicon');
     if (!link) return;
     var dark = d.getAttribute('data-theme') === 'dark';
-    var text = d.getAttribute('data-favicon-text') || '简';
+    var chars = Array.from(String(text || '站').trim() || '站').slice(0, 2).join('');
     var c = document.createElement('canvas');
     c.width = 128;
     c.height = 128;
@@ -35,14 +35,14 @@
     ctx.fillStyle = dark ? '#18181B' : '#F4F4F5';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '700 ' + (Array.from(text).length > 1 ? 62 : 94) + 'px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif';
-    ctx.fillText(text, 64, 67);
+    ctx.font = '700 ' + (chars.length > 1 ? 62 : 94) + 'px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(chars, 64, 67);
     link.type = 'image/png';
     link.href = c.toDataURL('image/png');
   }
-  paintFavicon();
 
   var code = document.body.getAttribute('data-status-code') || '404';
+  paintFavicon(d.getAttribute('data-favicon-text') || '站');
 
   function setText(selector, value) {
     if (!value) return;
@@ -55,14 +55,21 @@
     .then(function (payload) {
       var site = payload && payload.site ? payload.site : null;
       if (!site) return;
-      if (site.name) {
-        setText('[data-site-name]', site.name);
-        document.title = code + ' · ' + site.name;
-      }
-      if (site.avatarText) setText('[data-site-avatar]', site.avatarText);
-      setText('[data-site-copyright]', '© ' + new Date().getFullYear() + ' ' + (site.name || '简单博客'));
+      var name = String(site.name || '站点').trim() || '站点';
+      var avatar = String(site.avatarText || Array.from(name)[0] || '站').trim() || '站';
+      setText('[data-site-name]', name);
+      setText('[data-site-avatar]', avatar);
+      document.title = code + ' · ' + name;
+      d.setAttribute('data-favicon-text', avatar);
+      paintFavicon(avatar);
+      setText('[data-site-copyright]', '© ' + new Date().getFullYear() + ' ' + name);
       if (site.footer && typeof site.footer.copyright === 'string' && site.footer.copyright.trim()) {
         setText('[data-site-copyright]', site.footer.copyright);
+      }
+      var urlEl = document.querySelector('[data-site-url]');
+      if (urlEl) {
+        urlEl.href = window.location.origin + '/';
+        urlEl.textContent = window.location.hostname;
       }
     })
     .catch(function () { /* 静态兜底文案已经足够 */ });
