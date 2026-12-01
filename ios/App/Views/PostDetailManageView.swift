@@ -323,6 +323,22 @@ struct PostDetailManageView: View {
                 ProgressView().controlSize(.small)
             }
 
+            if !isNew {
+                Menu {
+                    Button(role: .destructive) {
+                        showDeleteConfirm = true
+                    } label: {
+                        Label("删除文章", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+            }
+
             Button {
                 Task { await save() }
             } label: {
