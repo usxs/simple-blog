@@ -1,11 +1,11 @@
-site_name: 简单博客
-site_description: 三种形态的极简个人博客系统：Cloudflare Pages + 自托管 Node，或单容器单体版
-site_url: https://usxs.github.io/simple-blog/
-repo_url: https://github.com/usxs/simple-blog
-repo_name: usxs/simple-blog
+site_name: Nook
+site_description: Nook（角落）· 安静、自在的写作小天地：三种形态的极简个人博客系统，Cloudflare Pages + 自托管 Node，或单容器单体版
+site_url: https://usxs.github.io/nook/
+repo_url: https://github.com/usxs/nook
+repo_name: usxs/nook
 edit_uri: edit/v1/handbook/
 docs_dir: handbook
-copyright: '<a href="https://github.com/usxs/simple-blog/blob/v1/LICENSE" target="_blank" rel="noopener">MIT License</a>'
+copyright: '<a href="https://github.com/usxs/nook/blob/v1/LICENSE" target="_blank" rel="noopener">MIT License</a>'
 
 extra_css:
   - stylesheets/extra.css
@@ -14,10 +14,10 @@ extra:
   generator: false
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/usxs/simple-blog
+      link: https://github.com/usxs/nook
       name: GitHub
     - icon: fontawesome/brands/github
-      link: https://github.com/usxs/simple-blog/pkgs/container/simple-blog-backend
+      link: https://github.com/usxs/nook/pkgs/container/simple-blog-backend
       name: GHCR 镜像
 
 theme:

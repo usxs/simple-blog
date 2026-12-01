@@ -43,22 +43,22 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    ForEach(model.modules) { module in
+                    ForEach(model.siteModuleEntries) { entry in
                         Toggle(isOn: Binding(
-                            get: { model.site.moduleEnabled(module.key, fallback: true) },
+                            get: { entry.module.enabled ?? true },
                             set: { value in
-                                Task { await setModule(module.key, enabled: value) }
+                                Task { await setModule(entry.key, enabled: value) }
                             }
                         )) {
                             Label {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(module.label)
-                                    Text("\(module.count ?? 0) 项")
+                                    Text(entry.module.name ?? model.siteModuleTitle(entry.key))
+                                    Text(countText(for: entry.key))
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
                             } icon: {
-                                Image(systemName: moduleSymbol(module.icon))
+                                Image(systemName: model.siteModuleIcon(entry.key))
                                     .foregroundStyle(Theme.accent)
                             }
                         }
@@ -72,7 +72,7 @@ struct SettingsView: View {
                 } header: {
                     Text("首页模块")
                 } footer: {
-                    Text("关闭后该模块不会出现在站点导航中；「管理内容模块」可编辑文章以外的内容。")
+                    Text("这里的数量与站点实际内容同步；关闭后该模块不会出现在站点导航中，「管理内容模块」可编辑文章以外的内容。")
                 }
 
                 Section("账号与安全") {
@@ -150,6 +150,9 @@ struct SettingsView: View {
             }
             .task {
                 await model.loadSecurity()
+                await model.loadModules()
+                if model.links.isEmpty { await model.loadLinks() }
+                if model.probeInfo == nil { await model.loadProbe() }
             }
             .sheet(isPresented: $showSiteEditor) {
                 SiteEditorView()
@@ -211,9 +214,17 @@ struct SettingsView: View {
         site.modules = modules
         do {
             try await model.saveSite(site)
+            await model.loadModules()
         } catch {
             model.handle(error)
         }
+    }
+
+    private func countText(for key: String) -> String {
+        if key == "home" { return "站点首页" }
+        if key == "probe", model.probeInfo?.enabled == false { return "未启用" }
+        guard let count = model.moduleCount(for: key) else { return "— 项" }
+        return "\(count) 项"
     }
 }
 

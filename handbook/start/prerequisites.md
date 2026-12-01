@@ -87,7 +87,7 @@ img/、file/           # 图片与附件仍是文件，按日期分目录
     需要把仓库拉下来，改动代码后重新 `--build`：
 
     ```bash
-    git clone https://github.com/usxs/simple-blog.git
+    git clone https://github.com/usxs/nook.git
     cd simple-blog/backend
     docker compose up -d --build
     ```

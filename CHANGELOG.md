@@ -3,6 +3,19 @@
 本项目的所有重要变更记录在此文件中，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.4.1-v3] - 2026-12-01
+
+### 新增
+
+- Nook 品牌标识：`handbook/images/logo.svg` 与 favicon 换成「N + 折角书页」图形，App 图标同步为浅色 / 深色 / 着色三套
+- iOS App v1.3：首页新增模块切换条，补齐瞬间、链接（含审核）、工具、状态、奇奇怪怪与探针页面；设置页「首页模块」数量随发布、删除、审核实时刷新
+
+### 修复
+
+- `GET /api/admin/modules` 改为通过存储层选择器统计（`backend/backend/module-meta.js`），`STORE=file` 部署时模块计数不再恒为 0
+- App 首页「全部」筛选标签被两端渐变遮罩遮住一半：遮罩改为按标签实际 frame 判断起点 / 终点，静止时不再出现左侧渐变
+- 设置页模块数量陈旧：保存、删除、审核后重新拉取模块与计数
+
 ## [3.4.0-v3] - 2026-12-01
 
 ### 新增

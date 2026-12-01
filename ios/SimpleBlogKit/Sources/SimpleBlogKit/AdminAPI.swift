@@ -210,3 +210,60 @@ public extension APIClient {
         return try await post("api/auth/sessions/block", body: Body(id: id, scope: scope, note: note))
     }
 }
+
+
+public extension APIClient {
+
+// MARK: - 友链
+
+/// GET /api/admin/links → 全部友链 + 统计
+public func links() async throws -> (items: [LinkItem], overview: LinksOverview?) {
+    let envelope: LinksEnvelope = try await get("api/admin/links")
+    return (envelope.items ?? [], envelope.overview)
+}
+
+/// POST /api/admin/links/{create|update|approve|reject|delete}
+public func saveLink(action: String, body: [String: JSONValue]) async throws -> ([LinkItem], LinksOverview?) {
+    let envelope: LinksEnvelope = try await post("api/admin/links/\(action)", body: body)
+    return (envelope.items ?? [], envelope.overview)
+}
+
+/// 新建友链：直接上线
+public func createLink(name: String, url: String, icon: String?, note: String?, email: String?) async throws -> ([LinkItem], LinksOverview?) {
+    var body: [String: JSONValue] = ["name": .string(name), "url": .string(url)]
+    if let icon, !icon.isEmpty { body["icon"] = .string(icon) }
+    if let note, !note.isEmpty { body["note"] = .string(note) }
+    if let email, !email.isEmpty { body["email"] = .string(email) }
+    return try await saveLink(action: "create", body: body)
+}
+
+/// 更新友链字段
+public func updateLink(id: String, patch: [String: JSONValue]) async throws -> ([LinkItem], LinksOverview?) {
+    try await saveLink(action: "update", body: ["id": .string(id), "patch": .object(patch)])
+}
+
+/// 审核通过 / 驳回
+public func reviewLink(id: String, approve: Bool, rejectReason: String? = nil) async throws -> ([LinkItem], LinksOverview?) {
+    var body: [String: JSONValue] = ["id": .string(id)]
+    if let rejectReason, !approve { body["rejectReason"] = .string(rejectReason) }
+    return try await saveLink(action: approve ? "approve" : "reject", body: body)
+}
+
+/// 删除友链
+public func deleteLink(id: String) async throws -> ([LinkItem], LinksOverview?) {
+    try await saveLink(action: "delete", body: ["id": .string(id)])
+}
+
+// MARK: - 探针
+
+/// GET /api/probe-servers
+public func probeServers() async throws -> ProbeServers {
+    try await get("api/probe-servers")
+}
+
+/// POST /api/probe-now（触发一次探测）
+public func runProbe() async throws {
+    struct Empty: Encodable {}
+    let _: EmptyEnvelope = try await post("api/probe-now", body: Empty())
+}
+}

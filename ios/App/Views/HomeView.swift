@@ -64,26 +64,31 @@ struct HomeView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     offsetReader
-                    AdminHeaderContent(
-                        siteName: siteName,
-                        subtitle: model.site.subtitle ?? "",
-                        stats: stats,
-                        offset: scrollOffset,
-                        titlePulse: titlePulse,
-                        filters: PostFilter.allCases,
-                        selectedFilter: $selectedFilter,
-                        tags: allTags,
-                        selectedTag: $selectedTag
-                    )
-                    PostListView(
-                        posts: filteredPosts,
-                        baseURL: model.server?.url,
-                        isLoading: model.isLoadingPosts,
-                        onOpen: { editingPost = $0 },
-                        onPin: { togglePin($0) },
-                        onToggleHidden: { toggleHidden($0) },
-                        onDelete: { pendingDelete = $0 }
-                    )
+                    if model.activeModule == "posts" {
+                        AdminHeaderContent(
+                            siteName: siteName,
+                            subtitle: model.site.subtitle ?? "",
+                            stats: stats,
+                            offset: scrollOffset,
+                            titlePulse: titlePulse,
+                            filters: PostFilter.allCases,
+                            selectedFilter: $selectedFilter,
+                            tags: allTags,
+                            selectedTag: $selectedTag
+                        )
+                    } else {
+                        ModuleHero(
+                            title: model.siteModuleTitle(model.activeModule),
+                            subtitle: moduleHeroSubtitle,
+                            icon: model.siteModuleIcon(model.activeModule),
+                            offset: scrollOffset,
+                            titlePulse: titlePulse
+                        )
+                    }
+
+                    moduleSwitcher
+
+                    moduleContent
                 }
             }
             .coordinateSpace(name: "home")
@@ -91,7 +96,7 @@ struct HomeView: View {
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
                 await model.loadSite()
-                await model.loadPosts()
+                await refreshActive()
             }
 
             AdminTopBar(
@@ -101,7 +106,11 @@ struct HomeView: View {
                 isSearching: $isSearching,
                 searchText: $searchText,
                 onAvatar: { showSettings = true },
-                onCompose: { showComposer = true }
+                onCompose: { showComposer = true },
+                pageTitle: model.siteModuleTitle(model.activeModule),
+                searchPlaceholder: "搜索文章标题、标签或摘要",
+                showsSearch: model.activeModule == "posts",
+                showsCompose: model.activeModule == "posts"
             )
         }
         .overlay(alignment: .top) {
@@ -159,6 +168,98 @@ struct HomeView: View {
         } message: {
             Text(errorText ?? "")
         }
+    }
+
+    // MARK: 模块切换
+
+    private var visibleModules: [AppModel.SiteModuleEntry] {
+        let entries = model.siteModuleEntries.filter { $0.key != "home" }
+        let enabled = entries.filter { $0.module.enabled ?? true }
+        return enabled.isEmpty ? entries : enabled
+    }
+
+    private var moduleHeroSubtitle: String {
+        let count = model.moduleCount(for: model.activeModule) ?? 0
+        return "共 \(count) 项 · 与网页后台同步"
+    }
+
+    private var moduleSwitcher: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(visibleModules) { entry in
+                    let selected = entry.key == model.activeModule
+                    Button {
+                        Haptics.tap()
+                        withAnimation(Theme.spring) {
+                            model.selectModule(entry.key)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: model.siteModuleIcon(entry.key))
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(entry.module.name ?? model.siteModuleTitle(entry.key))
+                                .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                            if let count = model.moduleCount(for: entry.key), entry.key != "probe" {
+                                Text("\(count)")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(selected ? Theme.accent : Theme.textTertiary)
+                            }
+                        }
+                        .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(
+                            selected ? Theme.accent.opacity(0.12) : Theme.surfaceMuted,
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 6)
+        }
+    }
+
+    @ViewBuilder
+    private var moduleContent: some View {
+        switch model.activeModule {
+        case "posts":
+            PostListView(
+                posts: filteredPosts,
+                baseURL: model.server?.url,
+                isLoading: model.isLoadingPosts,
+                onOpen: { editingPost = $0 },
+                onPin: { togglePin($0) },
+                onToggleHidden: { toggleHidden($0) },
+                onDelete: { pendingDelete = $0 }
+            )
+        case "comments":
+            CommentsView()
+                .padding(.top, 4)
+        case "links":
+            LinksView()
+        case "probe":
+            ProbeView()
+        default:
+            if let module = model.module(model.activeModule) {
+                ModuleFeedView(module: module)
+            } else {
+                ContentUnavailableView("模块不可用", systemImage: "square.grid.2x2")
+                    .frame(maxWidth: .infinity, minHeight: 240)
+            }
+        }
+    }
+
+    private func refreshActive() async {
+        switch model.activeModule {
+        case "posts": await model.loadPosts()
+        case "comments": await model.loadModule("comments")
+        case "links": await model.loadLinks()
+        case "probe": await model.loadProbe()
+        default: await model.loadModule(model.activeModule)
+        }
+        await model.loadModules()
     }
 
     // MARK: 滚动偏移与下拉回弹
@@ -249,6 +350,38 @@ struct HomeView: View {
             errorText = error.localizedDescription
         }
         pendingDelete = nil
+    }
+}
+
+// MARK: - 模块页头
+
+struct ModuleHero: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let offset: CGFloat
+    let titlePulse: CGFloat
+
+    private var pull: CGFloat { max(0, offset) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 32, weight: .bold))
+                .foregroundStyle(Theme.textPrimary)
+                .scaleEffect((titlePulse + min(pull / 900, 0.06)) * (1 - min(max(-offset, 0), 300) / 1600))
+                .opacity(1 - Double(min(max(-offset, 0), 300) / 600))
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(subtitle)
+                    .font(.system(size: 12))
+            }
+            .foregroundStyle(Theme.textTertiary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
     }
 }
 

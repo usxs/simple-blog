@@ -1,6 +1,6 @@
 # Docker 镜像
 
-三个版本共用同一个镜像仓库：<https://github.com/usxs/simple-blog/pkgs/container/simple-blog-backend>（GHCR，公开可拉取）。镜像里已经包含运行所需的一切，**V3 的一个容器同时提供站点和后台**，不需要再部署 Cloudflare Pages。
+三个版本共用同一个镜像仓库：<https://github.com/usxs/nook/pkgs/container/simple-blog-backend>（GHCR，公开可拉取）。镜像里已经包含运行所需的一切，**V3 的一个容器同时提供站点和后台**，不需要再部署 Cloudflare Pages。
 
 | 项 | 值 |
 | --- | --- |
@@ -92,8 +92,8 @@ docker run -d --name simple-blog-backend --restart unless-stopped \
 
 ```bash
 mkdir -p data img file && sudo chown -R 1000:1000 data img file
-curl -O https://raw.githubusercontent.com/usxs/simple-blog/v3-monolith/backend/docker-compose.hub.yml
-curl -o .env https://raw.githubusercontent.com/usxs/simple-blog/v3-monolith/backend/.env.example
+curl -O https://raw.githubusercontent.com/usxs/nook/v3-monolith/backend/docker-compose.hub.yml
+curl -o .env https://raw.githubusercontent.com/usxs/nook/v3-monolith/backend/.env.example
 vim .env
 docker compose -f docker-compose.hub.yml up -d
 ```
@@ -113,7 +113,7 @@ docker compose -f docker-compose.hub.yml up -d
 本机没有现成镜像，或想改代码时，从对应分支构建：
 
 ```bash
-git clone -b v3-monolith https://github.com/usxs/simple-blog.git
+git clone -b v3-monolith https://github.com/usxs/nook.git
 cd simple-blog/backend
 cp .env.example .env
 vim .env

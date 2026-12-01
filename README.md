@@ -11,11 +11,11 @@
 [![License](https://img.shields.io/badge/license-MIT-555?logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520%20%C2%B7%20V2%2FV3%20%E2%89%A522.5-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Cloudflare Pages](https://img.shields.io/badge/Cloudflare%20Pages-deployed-F38020?logo=cloudflare&logoColor=white)](https://pages.cloudflare.com)
-[![Docs](https://img.shields.io/badge/docs-usxs.github.io%2Fsimple--blog-555?logo=readthedocs&logoColor=white)](https://usxs.github.io/simple-blog/)
+[![Docs](https://img.shields.io/badge/docs-usxs.github.io%2Fnook-555?logo=readthedocs&logoColor=white)](https://usxs.github.io/nook/)
 
-[![GHCR](https://img.shields.io/badge/ghcr.io-usxs%2Fsimple--blog--backend-2496ED?logo=github&logoColor=white)](https://github.com/usxs/simple-blog/pkgs/container/simple-blog-backend)
+[![GHCR](https://img.shields.io/badge/ghcr.io-usxs%2Fsimple--blog--backend-2496ED?logo=github&logoColor=white)](https://github.com/usxs/nook/pkgs/container/simple-blog-backend)
 
-**文档**：<https://usxs.github.io/simple-blog/>（部署教程、使用手册、常见问题）
+**文档**：<https://usxs.github.io/nook/>（部署教程、使用手册、常见问题）
 
 一套可以自己部署的极简个人博客系统。仓库用三个分支提供三种形态，内容模型与接口完全一致，只是「谁渲染页面」和「数据存在哪」不同：
 
@@ -39,11 +39,11 @@
 
 - V1 后台「设置 → 迁移」可以**一键迁移到 V2 / V3**（下载或直推便携包 `.zip`），也能和 **Hugo / Hexo / Jekyll / Astro / Ghost / Obsidian** 互导 Markdown。
 - V2 的数据库结构与 V3 完全一致，`blog.db` 直接可用；V2/V3 后台「数据迁移」会按版本显示停服、拷 `data/` `img/` `file/`、启动的步骤和命令。从 V1 文件结构迁移时用 `node scripts/migrate-v1-to-v2.js`。
-- V3 的部署见 [部署 V3 单体版](https://usxs.github.io/simple-blog/start/monolith/)。
+- V3 的部署见 [部署 V3 单体版](https://usxs.github.io/nook/start/monolith/)。
 
 ### 为什么没有「一键部署到 Cloudflare Workers」按钮
 
-短链和临时邮箱可以一键部署到 Workers；简单博客不行。V3 是一个依赖 Node 文件系统、SQLite 与 `sharp` 的长期运行进程，V1 / V2 也至少需要一个能跑 Node 的后端，这些都不是 Workers 运行时能直接承载的。Cloudflare Pages 只负责前端静态资源（V1 / V2），后端仍需部署在 VPS、Docker 或其它 Node 环境。
+短链和临时邮箱可以一键部署到 Workers；Nook 不行。V3 是一个依赖 Node 文件系统、SQLite 与 `sharp` 的长期运行进程，V1 / V2 也至少需要一个能跑 Node 的后端，这些都不是 Workers 运行时能直接承载的。Cloudflare Pages 只负责前端静态资源（V1 / V2），后端仍需部署在 VPS、Docker 或其它 Node 环境。
 
 因此这里提供的是两条实际可用的路径：
 
@@ -118,11 +118,11 @@
 
 ### iOS App
 
-`ios/` 里是原生客户端（SwiftUI + 模块化网络层，iOS 17+），即 Nook 的移动工作台：首次打开填写自己的后端域名，用账号密码 + 两步验证码登录；后端 v3.2+ 配置好通行密钥后，也可以走「系统浏览器中转 + 一次性授权码」用通行密钥登录。App v1.2 按 Halo Console 与 iOS HIG 重做排版——语义色系统、毛玻璃悬浮顶栏、指标概览、筛选 Tab 双弹簧下划线、大标题滚动收缩与下拉回弹、搜索图标形变展开、文章编辑页按封面主色适配文字明暗，并提供 Markdown 快捷工具栏与预览/编辑分离。登录后可管理文章（置顶 / 隐藏 / 删除）、瞬间、评论、工具、状态、奇奇怪怪等全部内容，以及站点信息与账号安全（改密码、两步验证、通行密钥、登录设备），会话保存在钥匙串。
+`ios/` 里是原生客户端（SwiftUI + 模块化网络层，iOS 17+），即 Nook 的移动工作台：首次打开填写自己的后端域名，用账号密码 + 两步验证码登录；后端 v3.2+ 配置好通行密钥后，也可以走「系统浏览器中转 + 一次性授权码」用通行密钥登录。App v1.3 按 Halo Console 与 iOS HIG 重做排版——语义色系统、毛玻璃悬浮顶栏、指标概览、筛选 Tab 双弹簧下划线、大标题滚动收缩与下拉回弹、搜索图标形变展开、文章编辑页按封面主色适配文字明暗，并提供 Markdown 快捷工具栏与预览/编辑分离。首页有模块切换条，文章、瞬间、友链（含审核）、工具、状态、奇奇怪怪与探针都有自己的页面；登录后还能管理站点信息与账号安全（改密码、两步验证、通行密钥、登录设备），会话保存在钥匙串。
 
 工程用 XcodeGen 管理：`cd ios && xcodegen generate`，然后打开 `SimpleBlog.xcodeproj` 运行；细节与后端要求见 [ios/README.md](ios/README.md)。
 
-已构建好的未签名 IPA 在 [Release](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned) 下载，用 Sideloadly / AltStore 重签后安装，或 TrollStore 直接安装。
+已构建好的未签名 IPA 在 [Release](https://github.com/usxs/nook/releases/tag/ios-unsigned) 下载，用 Sideloadly / AltStore 重签后安装，或 TrollStore 直接安装。
 
 ## 功能
 
@@ -200,7 +200,7 @@ Cloudflare Pages（前端静态资源）
 ## 目录结构
 
 ```
-simple-blog/
+nook/
 ├── README.md                 # 项目说明、界面预览、部署与注意事项
 ├── CHANGELOG.md              # 更新日志
 ├── LICENSE                   # MIT
@@ -286,21 +286,21 @@ simple-blog/
 
 ```bash
 # 情况 1：只部署，不 Fork
-git clone https://github.com/usxs/simple-blog.git
-cd simple-blog
+git clone https://github.com/usxs/nook.git
+cd nook
 
 # 情况 2/3：已经 Fork 到你自己账号下
-git clone https://github.com/<your-name>/simple-blog.git
-cd simple-blog
+git clone https://github.com/<your-name>/nook.git
+cd nook
 ```
 
-> Fork 之后，本仓库的更新不会自动同步到你的副本；需要同步时在 GitHub 上点 **Sync fork**，或在本地 `git remote add upstream https://github.com/usxs/simple-blog.git && git fetch upstream && git merge upstream/v1`。
+> Fork 之后，本仓库的更新不会自动同步到你的副本；需要同步时在 GitHub 上点 **Sync fork**，或在本地 `git remote add upstream https://github.com/usxs/nook.git && git fetch upstream && git merge upstream/v1`。
 
 ### 2. 部署后端（服务器上）
 
 #### 2.0 用现成镜像（推荐，不需要源码）
 
-镜像发布在 GHCR（GitHub Container Registry）：<https://github.com/usxs/simple-blog/pkgs/container/simple-blog-backend>，公开可拉取，覆盖 `linux/amd64` 与 `linux/arm64`。三个分支各有一个稳定标签：
+镜像发布在 GHCR（GitHub Container Registry）：<https://github.com/usxs/nook/pkgs/container/simple-blog-backend>，公开可拉取，覆盖 `linux/amd64` 与 `linux/arm64`。三个分支各有一个稳定标签：
 
 | 标签 | 版本 | 启动后得到 |
 | --- | --- | --- |
@@ -352,8 +352,8 @@ V2 把镜像换成 `:v2`，SQLite 只需要 `data`（数据库在 `data/blog.db`
 或者用仓库里的 `docker-compose.hub.yml`（复用同一个 `.env`，数据同样落在当前目录）。下面是 V3；V1 / V2 把 URL 里的分支换成 `v1` / `v2-sqlite`，并确认 `IMAGE_TAG` 对应即可：
 
 ```bash
-curl -O https://raw.githubusercontent.com/usxs/simple-blog/v3-monolith/backend/docker-compose.hub.yml
-curl -o .env https://raw.githubusercontent.com/usxs/simple-blog/v3-monolith/backend/.env.example
+curl -O https://raw.githubusercontent.com/usxs/nook/v3-monolith/backend/docker-compose.hub.yml
+curl -o .env https://raw.githubusercontent.com/usxs/nook/v3-monolith/backend/.env.example
 vim .env
 docker compose -f docker-compose.hub.yml up -d
 ```
@@ -458,7 +458,7 @@ server {
 
 ### 3. 部署前端（Cloudflare Pages，仅 V1 / V2）
 
-> **V3 没有这一步。** 前端资源在 `backend/web/`，由 Node 进程直接发出，第 2 步跑起来站点就能访问；V3 的完整流程、`SITE_VERSION` 等变量见 [部署 V3 单体版](https://usxs.github.io/simple-blog/start/monolith/)。
+> **V3 没有这一步。** 前端资源在 `backend/web/`，由 Node 进程直接发出，第 2 步跑起来站点就能访问；V3 的完整流程、`SITE_VERSION` 等变量见 [部署 V3 单体版](https://usxs.github.io/nook/start/monolith/)。
 
 前端是纯静态文件，不需要构建。两种方式任选：
 

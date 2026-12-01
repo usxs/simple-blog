@@ -14,7 +14,9 @@ Nook（角落）是一个安静、自在的写作小天地。这个原生 iOS �
 - 文章卡片：封面缩略图（无封面自动收起）、状态胶囊、标签、日期与字数；左滑置顶、隐藏、删除
 - 文章编辑：封面主色自适应顶栏文字明暗，预览 / Markdown 编辑分离，键盘上方有标题、加粗、代码、插图、预览快捷工具栏
 - 从相册选图，上传到后端后自动插入 Markdown 图片语法；封面可直接更换
-- 模块化管理：瞬间、评论（通过 / 拒绝 / 回复）、工具、状态、奇奇怪怪；列表与表单字段由后端 `GET /api/admin/modules` 下发
+- 首页模块切换条：文章、瞬间、友链、工具、状态、奇奇怪怪、探针按站点启用的模块动态出现，切换即加载对应数据
+- 模块页面：文章工作台、评论审核（通过 / 拒绝 / 回复）、友链（全部 / 待审 / 已上线 / 已驳回，可通过 / 驳回 / 编辑 / 删除）、探针（统计、服务器列表、立即探测）、其余模块的卡片列表
+- 模块化管理：列表与表单字段由后端 `GET /api/admin/modules` 下发；设置页「首页模块」的数量随发布、删除、审核实时刷新
 - 站点设置：名称、标题、副标题、头像文字、页脚备案、社交链接
 - 安全中心：改密码、改用户名、两步验证、备份码、通行密钥、登录设备（下线 / 重命名 / 封禁）
 - 深色模式与 iOS 18 深色 / 着色图标；App 内头像优先使用站点真实头像，没有时按昵称哈希生成低饱和渐变
@@ -31,7 +33,7 @@ Nook（角落）是一个安静、自在的写作小天地。这个原生 iOS �
 
 ## 安装包与打包
 
-已构建好的未签名 IPA（arm64，iOS 17+）在 [Release](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned)：
+已构建好的未签名 IPA（arm64，iOS 17+）在 [Release](https://github.com/usxs/nook/releases/tag/ios-unsigned)：
 
 - `SimpleBlog-unsigned.ipa` 与同名 `.sha256` 校验文件
 - 未签名包不能直接双击安装，任选一种方式：
@@ -108,6 +110,9 @@ ios/
 │       ├── PostListView.swift  # 文章卡片与左滑操作
 │       ├── PostDetailManageView.swift # 文章编辑 / 预览 / 封面
 │       ├── ModuleCenterView.swift # 内容模块中心
+│       ├── LinksView.swift     # 友链管理与审核
+│       ├── ProbeView.swift     # 探针统计与服务器
+│       ├── ModuleFeedView.swift # 通用模块卡片列表
 │       ├── ModuleItemEditorView.swift # 模块动态表单
 │       ├── CommentsView.swift  # 评论审核与回复
 │       ├── SettingsView.swift  # 站点设置与安全中心

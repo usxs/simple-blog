@@ -21,6 +21,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var modules: [ContentModule] = []
     @Published private(set) var moduleItems: [String: [JSONValue]] = [:]
     @Published private(set) var comments: [Comment] = []
+    @Published private(set) var links: [LinkItem] = []
+    @Published private(set) var linkOverview: LinksOverview?
+    @Published private(set) var probeInfo: ProbeServers?
+    @Published private(set) var isLoadingLinks = false
+    @Published private(set) var isLoadingProbe = false
     @Published private(set) var sessions: SessionOverview?
     @Published private(set) var passkeys: [PasskeyInfo] = []
     @Published private(set) var totpEnabled = false
@@ -207,6 +212,8 @@ final class AppModel: ObservableObject {
         await loadModules()
         await loadPosts()
         await loadSecurity()
+        await loadLinks()
+        await loadProbe()
     }
 
     func loadSite() async {
@@ -271,12 +278,133 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: - 友链 / 探针
+
+    func loadLinks() async {
+        guard let client else { return }
+        isLoadingLinks = true
+        defer { isLoadingLinks = false }
+        do {
+            let result = try await client.links()
+            links = result.items
+            linkOverview = result.overview
+        } catch {
+            handle(error)
+        }
+    }
+
+    func createLink(name: String, url: String, icon: String?, note: String?, email: String?) async throws {
+        guard let client else {
+            throw APIError(kind: .invalidResponse, message: "尚未连接服务器")
+        }
+        let result = try await client.createLink(name: name, url: url, icon: icon, note: note, email: email)
+        links = result.0
+        linkOverview = result.1
+        await refreshCounts()
+    }
+
+    func updateLink(id: String, patch: [String: JSONValue]) async throws {
+        guard let client else { return }
+        let result = try await client.updateLink(id: id, patch: patch)
+        links = result.0
+        linkOverview = result.1
+    }
+
+    func reviewLink(_ link: LinkItem, approve: Bool, rejectReason: String? = nil) async throws {
+        guard let client else { return }
+        let result = try await client.reviewLink(id: link.id, approve: approve, rejectReason: rejectReason)
+        links = result.0
+        linkOverview = result.1
+        await refreshCounts()
+    }
+
+    func deleteLink(_ link: LinkItem) async throws {
+        guard let client else { return }
+        let result = try await client.deleteLink(id: link.id)
+        links = result.0
+        linkOverview = result.1
+        await refreshCounts()
+    }
+
+    func loadProbe() async {
+        guard let client else { return }
+        isLoadingProbe = true
+        defer { isLoadingProbe = false }
+        do {
+            probeInfo = try await client.probeServers()
+        } catch {
+            handle(error)
+        }
+    }
+
+    func runProbe() async throws {
+        guard let client else { return }
+        try await client.runProbe()
+        await loadProbe()
+    }
+
+    // MARK: - 模块计数（设置页 / 工作台用）
+
+    func moduleCount(for key: String) -> Int? {
+        switch key {
+        case "posts": return posts.count
+        case "comments": return comments.count
+        case "links": return links.count
+        case "probe": return probeInfo?.servers?.count
+        default:
+            if let items = moduleItems[key] { return items.count }
+            return modules.first { $0.key == key }?.count
+        }
+    }
+
+    struct SiteModuleEntry: Identifiable {
+        let key: String
+        let module: SiteModule
+        var id: String { key }
+    }
+
+    /// 按站点 order 排序的模块（含 home / links / probe 等非内容模块）。
+    var siteModuleEntries: [SiteModuleEntry] {
+        let order = site.order ?? ["home", "posts", "moments", "links", "tools", "probe", "status", "quirky"]
+        let known = Set(order)
+        let extra = (site.modules ?? [:]).keys.filter { !known.contains($0) }.sorted()
+        return (order + extra).compactMap { key in
+            guard let module = site.modules?[key] else { return nil }
+            return SiteModuleEntry(key: key, module: module)
+        }
+    }
+
+    func siteModuleTitle(_ key: String) -> String {
+        if let module = module(key) { return module.label }
+        switch key {
+        case "home": return "首页"
+        case "links": return "友链"
+        case "probe": return "探针"
+        default: return key
+        }
+    }
+
+    func siteModuleIcon(_ key: String) -> String {
+        if let icon = site.modules?[key]?.icon, !icon.isEmpty { return moduleSymbol(icon) }
+        if let icon = module(key)?.icon, !icon.isEmpty { return moduleSymbol(icon) }
+        switch key {
+        case "home": return "house"
+        case "links": return "link"
+        case "probe": return "dot.radiowaves.left.and.right"
+        default: return "square.grid.2x2"
+        }
+    }
+
     func selectModule(_ key: String) {
         guard key != activeModule else { return }
         activeModule = key
         searchText = ""
         defaults.set(key, forKey: Keys.activeModule)
-        Task { await loadModule(key) }
+        Task {
+            if key == "links" { await loadLinks() }
+            else if key == "probe" { await loadProbe() }
+            else { await loadModule(key) }
+        }
     }
 
     func refreshActive() async {

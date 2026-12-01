@@ -28,7 +28,7 @@ targets:
         CFBundleDisplayName: Nook
         CFBundleName: SimpleBlog
         CFBundleDevelopmentRegion: zh-Hans
-        CFBundleShortVersionString: "1.2.0"
+        CFBundleShortVersionString: "1.3.0"
         CFBundleVersion: "1"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -62,7 +62,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.2.0"
+        MARKETING_VERSION: "1.3.0"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
       - package: SimpleBlogKit

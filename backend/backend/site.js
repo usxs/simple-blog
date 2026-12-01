@@ -270,7 +270,7 @@ function getSite() {
   const stored = readStored();
   const source = Object.keys(stored).length ? stored : {};
   const name = pickText(source.name, DEFAULTS.name, LIMITS.name);
-  const genericTitles = ['站点', '简单博客', 'Nook'];
+  const genericTitles = ['站点', 'Nook'];
   const avatarText = pickText(source.avatarText, DEFAULTS.avatarText || name.slice(0, 1), LIMITS.avatarText);
   return {
     name,
@@ -349,7 +349,7 @@ function saveSite(patch) {
   }
 
   const nextName = pickText(p.name, current.name, LIMITS.name);
-  const genericTitles = ['站点', '简单博客'];
+  const genericTitles = ['站点', 'Nook'];
   const nextTitle = (p.title === undefined && (!current.title || current.title === current.name || genericTitles.indexOf(current.title) >= 0)) ? nextName : pickText(p.title, current.title, LIMITS.title);
   const next = {
     name: nextName,

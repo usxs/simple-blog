@@ -469,3 +469,67 @@ public struct ChangePasswordResult: Decodable, Sendable {
     public var ok: Bool?
     public var username: String?
 }
+
+// MARK: - 友链
+
+public struct LinkItem: Codable, Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String?
+    public var url: String?
+    public var icon: String?
+    public var note: String?
+    public var initial: String?
+    public var email: String?
+    public var status: String?
+    public var rejectReason: String?
+    public var ip: String?
+    public var createdAt: Double?
+    public var updatedAt: Double?
+    public var reviewedAt: Double?
+
+    public var displayName: String {
+        if let name, !name.isEmpty { return name }
+        if let url, !url.isEmpty { return url }
+        return "友链"
+    }
+
+    public var statusText: String {
+        switch status ?? "pending" {
+        case "approved": return "已上线"
+        case "rejected": return "已驳回"
+        default: return "待审核"
+        }
+    }
+
+    public var isPending: Bool { (status ?? "pending") == "pending" }
+}
+
+public struct LinksOverview: Decodable, Hashable, Sendable {
+    public var count: LinksCount?
+    public var total: Int?
+}
+
+public struct LinksCount: Decodable, Hashable, Sendable {
+    public var pending: Int?
+    public var approved: Int?
+    public var rejected: Int?
+}
+
+struct LinksEnvelope: Decodable {
+    let ok: Bool?
+    let items: [LinkItem]?
+    let overview: LinksOverview?
+}
+
+// MARK: - 探针
+
+public struct ProbeServers: Decodable, Sendable {
+    public var ok: Bool?
+    public var enabled: Bool?
+    public var provider: String?
+    public var label: String?
+    public var panelUrl: String?
+    public var servers: [JSONValue]?
+    public var stats: JSONValue?
+    public var probe: JSONValue?
+}

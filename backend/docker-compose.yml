@@ -60,9 +60,9 @@ services:
       PROBE_URL: ${PROBE_URL:-}
       PROBE_PANEL_URL: ${PROBE_PANEL_URL:-}
       # 站点信息初始值（之后可在后台「管理」页随时修改，改动会立即在前台生效）
-      SITE_NAME: ${SITE_NAME:-简单博客}
+      SITE_NAME: ${SITE_NAME:-Nook}
       SITE_AVATAR: ${SITE_AVATAR:-简}
-      SITE_TITLE: ${SITE_TITLE:-简单博客}
+      SITE_TITLE: ${SITE_TITLE:-Nook}
       SITE_SUBTITLE: ${SITE_SUBTITLE:-这里是我的个人博客，记录技术、折腾与生活。}
       # 首页社交链接（首次启动的默认值，之后在后台「管理 → 社交链接」修改；留空则不显示）
       SITE_GITHUB: ${SITE_GITHUB:-}

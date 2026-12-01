@@ -14,7 +14,7 @@
 
 ```js
 var SITE_CONFIG = {
-  name: '简单博客',                    // 站名（侧边栏、页脚、标题）
+  name: 'Nook',                    // 站名（侧边栏、页脚、标题）
   owner: '博主',
   avatarText: '简',
   homeBio: '这里是我的个人博客…',
@@ -62,7 +62,7 @@ Functions 用的是 `frontend/functions/*`，可以给 Pages 配这些变量，�
 | 变量 | 作用 |
 | --- | --- |
 | `SITE_URL` | 站点地址，拼 canonical / sitemap |
-| `SITE_NAME` | 站名（默认「简单博客」） |
+| `SITE_NAME` | 站名（默认「Nook」） |
 | `SITE_BIO` | 站点描述 |
 | `API_BASE_URL` | 后端地址（Functions 取文章用） |
 
@@ -78,7 +78,7 @@ Pages 项目 → **Custom domains** → 添加 `www.example.com`，按提示在 
 
 ```bash
 curl -sI https://www.example.com/ | head -3            # 200
-curl -s https://www.example.com/posts | grep -o '<title>[^<]*'   # 文章 · 简单博客
+curl -s https://www.example.com/posts | grep -o '<title>[^<]*'   # 文章 · Nook
 curl -s https://www.example.com/sitemap.xml | head -5  # 真实路径，无 #/
 ```
 

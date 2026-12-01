@@ -1,8 +1,8 @@
 {
   "name": "simple-blog-backend",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "private": true,
-  "description": "简单博客 V3 · 前后端不分离单体（Node + SQLite + SSR，类似 Typecho）：一个进程同时提供站点与后台",
+  "description": "Nook V3 · 前后端不分离单体（Node + SQLite + SSR，类似 Typecho）：一个进程同时提供站点与后台",
   "main": "server.js",
   "engines": {
     "node": ">=22.5"

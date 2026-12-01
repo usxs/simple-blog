@@ -5,9 +5,9 @@ hide:
 ---
 
 <div class="sb-hero">
-  <img class="sb-hero__logo" src="images/logo.svg" alt="简单博客" width="84" height="84" />
-  <h1 class="sb-hero__title">简单博客</h1>
-  <p class="sb-hero__tagline">简单博客，并不“简单”</p>
+  <img class="sb-hero__logo" src="images/logo.svg" alt="Nook" width="84" height="84" />
+  <h1 class="sb-hero__title">Nook</h1>
+  <p class="sb-hero__tagline">Nook（角落）· 安静、自在的写作小天地</p>
   <p class="sb-hero__desc">
     一套代码，三种形态：V1 用 Cloudflare Pages + 文件存储，V2 换成 SQLite，V3 把前后端合成一个进程。
     内容模型与接口完全一致，数据还能互相迁移，挑一个分支部署就行。
@@ -16,7 +16,7 @@ hide:
     <a class="md-button md-button--primary" href="start/prerequisites/">快速开始</a>
     <a class="md-button" href="guide/admin/">使用手册</a>
     <a class="md-button" href="start/versions/">版本选择</a>
-    <a class="md-button" href="https://github.com/usxs/simple-blog">GitHub</a>
+    <a class="md-button" href="https://github.com/usxs/nook">GitHub</a>
   </p>
 </div>
 

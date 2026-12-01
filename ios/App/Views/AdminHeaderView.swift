@@ -47,6 +47,10 @@ struct AdminTopBar: View {
     @Binding var searchText: String
     let onAvatar: () -> Void
     let onCompose: () -> Void
+    var pageTitle: String = "文章"
+    var searchPlaceholder: String = "搜索文章标题、标签或摘要"
+    var showsSearch: Bool = true
+    var showsCompose: Bool = true
 
     @FocusState private var searchFocused: Bool
     @Namespace private var searchNamespace
@@ -76,12 +80,13 @@ struct AdminTopBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("账号与站点设置")
 
-                Text("文章")
+                Text(pageTitle)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .opacity(Double(collapseProgress))
                     .frame(maxWidth: .infinity, alignment: .center)
 
+                if showsSearch {
                 Button {
                     withAnimation(Theme.spring) {
                         isSearching = true
@@ -98,8 +103,10 @@ struct AdminTopBar: View {
                         .matchedGeometryEffect(id: "search", in: searchNamespace)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("搜索文章")
+                .accessibilityLabel("搜索")
+                }
 
+                if showsCompose {
                 Button(action: onCompose) {
                     Image(systemName: "plus")
                         .font(.system(size: 16, weight: .semibold))
@@ -108,7 +115,8 @@ struct AdminTopBar: View {
                         .background(Theme.accent, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("新建文章")
+                .accessibilityLabel("新建")
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -134,7 +142,7 @@ struct AdminTopBar: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(Theme.textTertiary)
-            TextField("搜索标题或标签", text: $searchText)
+            TextField(searchPlaceholder, text: $searchText)
                 .font(.system(size: 15))
                 .foregroundStyle(Theme.textPrimary)
                 .focused($searchFocused)
@@ -334,21 +342,29 @@ struct AdminHeaderContent: View {
     private var tabMask: some View {
         HStack(spacing: 0) {
             LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
-                .frame(width: 26)
-                .opacity(tabScrollOffset < -4 ? 1 : 0)
+                .frame(width: 22)
+                .opacity(isTabAtStart ? 0 : 1)
             Rectangle().fill(.black)
             LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(width: 26)
+                .frame(width: 22)
                 .opacity(isTabAtEnd ? 0 : 1)
         }
-        .animation(.easeInOut(duration: 0.18), value: tabScrollOffset)
+        .animation(.easeInOut(duration: 0.18), value: isTabAtStart)
         .animation(.easeInOut(duration: 0.18), value: isTabAtEnd)
     }
 
+    /// 首个筛选标签是否还贴在左边（含 20pt 内边距）：贴边时左侧不再压一层渐变，
+    /// 避免「全部」被遮罩盖掉半截。
+    private var isTabAtStart: Bool {
+        guard !tabFrames.isEmpty else { return true }
+        let firstMinX = tabFrames.values.map(\.minX).min() ?? 0
+        return firstMinX >= 12
+    }
+
     private var isTabAtEnd: Bool {
-        guard tabViewportWidth > 0, tabContentWidth > 0 else { return true }
-        let maxOffset = max(0, tabContentWidth - tabViewportWidth)
-        return -tabScrollOffset >= maxOffset - 6
+        guard !tabFrames.isEmpty, tabViewportWidth > 0 else { return true }
+        guard let lastMaxX = tabFrames.values.map(\.maxX).max() else { return true }
+        return lastMaxX <= tabViewportWidth - 12
     }
 
     private func moveUnderline(animated: Bool = true) {

@@ -5,7 +5,7 @@
  * 这里只做只读描述，真正的读写仍然走 /api/sync、/api/save、/api/delete。
  */
 
-const storage = require('./storage-db');
+const storage = require('./storage');
 
 const MODULES = [
   {

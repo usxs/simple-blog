@@ -23,9 +23,9 @@
 {
   "ok": true,
   "site": {
-    "name": "简单博客",
-    "avatarText": "简",
-    "title": "简单博客",
+    "name": "Nook",
+    "avatarText": "N",
+    "title": "Nook",
     "subtitle": "这里是我的个人博客，记录技术、折腾与生活。",
     "modules": {
       "home":    { "enabled": true,  "name": "首页",     "icon": "home",     "route": "" },
@@ -49,7 +49,7 @@
       "icpText": "京ICP备2026000001号-1",
       "policeText": "京公网安备 11010502030146号",
       "moeText": "萌ICP备20231234号",
-      "extra": "本站由 简单博客 驱动"
+      "extra": "本站由 Nook 驱动"
     },
     "socials": {
       "github": "https://github.com/your-name",
@@ -574,8 +574,8 @@ GET /<adminPath>            # 管理后台（admin.html，默认 /admin）
 
 ```json
 {
-  "mail": { "enabled": true, "host": "smtp.example.com", "port": 465, "secure": true, "user": "no-reply@example.com", "from": "no-reply@example.com", "fromName": "简单博客", "hasPass": true, "passMasked": "se****23" },
-  "bark": { "enabled": true, "server": "https://api.day.app", "key": "xxxxxxxx", "group": "简单博客", "level": "active", "sound": "" },
+  "mail": { "enabled": true, "host": "smtp.example.com", "port": 465, "secure": true, "user": "no-reply@example.com", "from": "no-reply@example.com", "fromName": "Nook", "hasPass": true, "passMasked": "se****23" },
+  "bark": { "enabled": true, "server": "https://api.day.app", "key": "xxxxxxxx", "group": "Nook", "level": "active", "sound": "" },
   "channels": { "adminMail": true, "adminBark": false },
   "templates": {
     "comment_reply": { "subject": "{{site}} · {{replier}} 回复了你在《{{title}}》下的留言", "text": "…" },

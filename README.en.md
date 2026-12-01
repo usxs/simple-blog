@@ -11,11 +11,11 @@
 [![License](https://img.shields.io/badge/license-MIT-555?logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520%20%C2%B7%20V2%2FV3%20%E2%89%A522.5-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Cloudflare Pages](https://img.shields.io/badge/Cloudflare%20Pages-deployed-F38020?logo=cloudflare&logoColor=white)](https://pages.cloudflare.com)
-[![Docs](https://img.shields.io/badge/docs-usxs.github.io%2Fsimple--blog-555?logo=readthedocs&logoColor=white)](https://usxs.github.io/simple-blog/)
+[![Docs](https://img.shields.io/badge/docs-usxs.github.io%2Fnook-555?logo=readthedocs&logoColor=white)](https://usxs.github.io/nook/)
 
-[![GHCR](https://img.shields.io/badge/ghcr.io-usxs%2Fsimple--blog--backend-2496ED?logo=github&logoColor=white)](https://github.com/usxs/simple-blog/pkgs/container/simple-blog-backend)
+[![GHCR](https://img.shields.io/badge/ghcr.io-usxs%2Fsimple--blog--backend-2496ED?logo=github&logoColor=white)](https://github.com/usxs/nook/pkgs/container/simple-blog-backend)
 
-**Docs**: <https://usxs.github.io/simple-blog/> (deployment guide, handbook, FAQ)
+**Docs**: <https://usxs.github.io/nook/> (deployment guide, handbook, FAQ)
 
 A minimal, self-hosted personal blog. The repository ships three variants on three branches — same content model, same API, only the renderer and the storage differ:
 
@@ -93,11 +93,11 @@ On phones the sidebar collapses into a **liquid-glass bottom bar** that hides on
 
 ### iOS app
 
-`ios/` is a native client (SwiftUI plus a modular networking layer, iOS 17+) — the Nook mobile workbench. On first launch you enter your own backend domain and sign in with username, password and a TOTP code; once the backend is on v3.2+ with a passkey registered, the same screen can sign in with a passkey through a system-browser handoff and a one-time code. App v1.2 is rebuilt around Halo Console and Apple HIG ideas: a semantic colour system, a floating glass top bar, a stats strip, filter tabs with a double-spring underline, a title that shrinks while scrolling and rebounds when pulled, a search icon that morphs into a field, and an editor whose top bar adapts to the cover colour, with a Markdown quick toolbar and separate preview/edit modes. After signing in you can manage posts (pin / hide / delete), every content module (moments, comments, tools, status, quirks), site settings and account security (password, two-factor, passkeys, sessions); the session lives in the Keychain.
+`ios/` is a native client (SwiftUI plus a modular networking layer, iOS 17+) — the Nook mobile workbench. On first launch you enter your own backend domain and sign in with username, password and a TOTP code; once the backend is on v3.2+ with a passkey registered, the same screen can sign in with a passkey through a system-browser handoff and a one-time code. App v1.3 is rebuilt around Halo Console and Apple HIG ideas: a semantic colour system, a floating glass top bar, a stats strip, filter tabs with a double-spring underline, a title that shrinks while scrolling and rebounds when pulled, a search icon that morphs into a field, and an editor whose top bar adapts to the cover colour, with a Markdown quick toolbar and separate preview/edit modes. The home screen has a module switcher, so posts, moments, links (with moderation), tools, status, quirks and the probe each get their own page; you can also manage site settings and account security (password, two-factor, passkeys, sessions). The session lives in the Keychain.
 
 The project is generated with XcodeGen: run `cd ios && xcodegen generate`, open `SimpleBlog.xcodeproj`, and press Run. See [ios/README.en.md](ios/README.en.md) for details and backend requirements.
 
-Prebuilt unsigned IPAs are published to the [release](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned); re-sign with Sideloadly / AltStore before installing, or install directly with TrollStore.
+Prebuilt unsigned IPAs are published to the [release](https://github.com/usxs/nook/releases/tag/ios-unsigned); re-sign with Sideloadly / AltStore before installing, or install directly with TrollStore.
 
 ## Features
 
@@ -173,7 +173,7 @@ Your server: Nginx → Docker container (Node 22)
 ## Project structure
 
 ```
-simple-blog/
+nook/
 ├── README.md                 # this file (Chinese: README.md, English: README.en.md)
 ├── CHANGELOG.md              # changelog
 ├── LICENSE                   # MIT
@@ -260,21 +260,21 @@ Below is the full path from zero to a working site, in order. Each step has a ve
 
 ```bash
 # case 1: deploy only, no fork
-git clone https://github.com/usxs/simple-blog.git
-cd simple-blog
+git clone https://github.com/usxs/nook.git
+cd nook
 
 # case 2/3: already forked to your account
-git clone https://github.com/<your-name>/simple-blog.git
-cd simple-blog
+git clone https://github.com/<your-name>/nook.git
+cd nook
 ```
 
-> A fork does not track upstream automatically. To sync later, click **Sync fork** on GitHub, or locally `git remote add upstream https://github.com/usxs/simple-blog.git && git fetch upstream && git merge upstream/v1`.
+> A fork does not track upstream automatically. To sync later, click **Sync fork** on GitHub, or locally `git remote add upstream https://github.com/usxs/nook.git && git fetch upstream && git merge upstream/v1`.
 
 ### 2. Deploy the backend (on the server)
 
 #### 2.0 Use the published image (recommended, no source needed)
 
-The image is published to GHCR (GitHub Container Registry): <https://github.com/usxs/simple-blog/pkgs/container/simple-blog-backend>, publicly pullable and built for `linux/amd64` and `linux/arm64`. Each branch has a stable tag:
+The image is published to GHCR (GitHub Container Registry): <https://github.com/usxs/nook/pkgs/container/simple-blog-backend>, publicly pullable and built for `linux/amd64` and `linux/arm64`. Each branch has a stable tag:
 
 | Tag | Variant | What you get |
 | --- | --- | --- |
@@ -326,8 +326,8 @@ For V2 use `:v2`; SQLite only needs `data` (the database is `data/blog.db`), `im
 Or use the bundled `docker-compose.hub.yml` with the same `.env`. V3 is shown below; for V1 / V2 switch the branch in the URLs to `v1` / `v2-sqlite` and check `IMAGE_TAG`:
 
 ```bash
-curl -O https://raw.githubusercontent.com/usxs/simple-blog/v3-monolith/backend/docker-compose.hub.yml
-curl -o .env https://raw.githubusercontent.com/usxs/simple-blog/v3-monolith/backend/.env.example
+curl -O https://raw.githubusercontent.com/usxs/nook/v3-monolith/backend/docker-compose.hub.yml
+curl -o .env https://raw.githubusercontent.com/usxs/nook/v3-monolith/backend/.env.example
 vim .env
 docker compose -f docker-compose.hub.yml up -d
 ```
@@ -432,7 +432,7 @@ Open `https://api.example.com/admin` and sign in with the credentials from `.env
 
 ### 3. Deploy the frontend (Cloudflare Pages — V1 / V2 only)
 
-> **V3 has no such step.** Its frontend lives in `backend/web/` and is served by the Node process, so the site is live once step 2 finishes. For the full V3 flow and `SITE_VERSION` and friends, see [Deploying V3 (monolith)](https://usxs.github.io/simple-blog/start/monolith/).
+> **V3 has no such step.** Its frontend lives in `backend/web/` and is served by the Node process, so the site is live once step 2 finishes. For the full V3 flow and `SITE_VERSION` and friends, see [Deploying V3 (monolith)](https://usxs.github.io/nook/start/monolith/).
 
 The frontend is plain static files; no build is required. Pick one of two ways:
 

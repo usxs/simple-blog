@@ -14,7 +14,9 @@ Nook is a quiet corner for writing. This native iOS client connects to your own 
 - Post cards show a cover thumbnail (collapsed when absent), status pill, tags, date and word count; swipe left to pin, hide or delete
 - Post editor: the top bar adapts its text colour to the cover's dominant colour, preview and Markdown editing are separate, and a quick toolbar above the keyboard offers heading, bold, code, image and preview
 - Pick photos from the library; they upload and are inserted as Markdown images. Covers can be replaced in place
-- Module management: moments, comments (approve / reject / reply), tools, status, quirks; list and form fields come from the backend's `GET /api/admin/modules`
+- A module switcher on the home screen: posts, moments, links, tools, status, quirks and the probe appear as the site enables them
+- Dedicated module pages: the post workbench, comment moderation (approve / reject / reply), links (all / pending / live / rejected, with approve / reject / edit / delete), the probe (stats, server list, run now) and card lists for the rest
+- Module management driven by `GET /api/admin/modules`: lists and form fields come from the backend; counts under Settings → Home modules refresh after publishing, deleting or moderating
 - Site settings: name, title, subtitle, avatar text, footer filings, social links
 - Security centre: password, username, two-factor, backup codes, passkeys, sessions (revoke / rename / block)
 - Dark mode plus iOS 18 dark and tinted app icons; the in-app avatar uses the site's real avatar image when present, otherwise a low-saturation gradient derived from the name
@@ -31,7 +33,7 @@ Nook is a quiet corner for writing. This native iOS client connects to your own 
 
 ## Downloads and building
 
-Prebuilt unsigned IPAs (arm64, iOS 17+) are on the [Release page](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned):
+Prebuilt unsigned IPAs (arm64, iOS 17+) are on the [Release page](https://github.com/usxs/nook/releases/tag/ios-unsigned):
 
 - `SimpleBlog-unsigned.ipa` plus a matching `.sha256`
 - An unsigned IPA cannot be installed by double-clicking. Pick one:
@@ -108,6 +110,9 @@ ios/
 │       ├── PostListView.swift  # post cards and swipe actions
 │       ├── PostDetailManageView.swift # editor / preview / cover
 │       ├── ModuleCenterView.swift # content module centre
+│       ├── LinksView.swift     # link management and moderation
+│       ├── ProbeView.swift     # probe stats and servers
+│       ├── ModuleFeedView.swift # generic module card list
 │       ├── ModuleItemEditorView.swift # dynamic module form
 │       ├── CommentsView.swift  # comment moderation and replies
 │       ├── SettingsView.swift  # site settings and security centre
