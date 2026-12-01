@@ -1,6 +1,6 @@
-# Nook for iOS
+# Simple Blog for iOS
 
-Nook is a quiet corner for writing. This native iOS client connects to your own Nook backend: enter the domain, sign in with username + password (and a TOTP code) or a passkey, then manage posts and every content module from your phone.
+Simple Blog is a quiet corner for writing. This native iOS client connects to your own Simple Blog backend: enter the domain, sign in with username + password (and a TOTP code) or a passkey, then manage posts and every content module from your phone.
 
 <img src="Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" width="120" alt="App icon">
 
@@ -11,9 +11,9 @@ Nook is a quiet corner for writing. This native iOS client connects to your own 
 - Passkey sign-in: the backend's handoff page opens in the system browser, you confirm with Face ID / Touch ID, and a one-time code returns you to the app
 - Workbench home: floating glass top bar, stats strip (posts / drafts / pending comments / pinned), filter tabs with a double-spring underline, gradient masks at both ends of the tag strip, and a title that shrinks while scrolling and rebounds slightly when pulled down
 - The search icon morphs into a rounded field and filters by title / tags / body as you type
-- Post cards show a cover thumbnail (collapsed when absent), status pill, tags, date and word count; swipe left to pin, hide or delete
-- Post editor: the top bar adapts its text colour to the cover's dominant colour, preview and Markdown editing are separate, and a quick toolbar above the keyboard offers heading, bold, code, image and preview
-- Pick photos from the library; they upload and are inserted as Markdown images. Covers can be replaced in place
+- Post cards show a status pill, tags, date and word count; swipe left to pin, hide or delete
+- Post editor mirrors the web admin: title, link ID, date, tags, hidden, whole-post encryption with a passphrase, unlocking encrypted posts, locked fragments, a Markdown toolbar (H1–H3, bold, italic, strikethrough, uppercase, quote, inline code, link, image, lists, divider) and content / preview / compare modes. The site has no cover images, so the editor does not use one
+- Pick photos from the library; they upload and are inserted as Markdown images
 - A module switcher on the home screen: posts, moments, links, tools, status, quirks and the probe appear as the site enables them
 - Dedicated module pages: the post workbench, comment moderation (approve / reject / reply), links (all / pending / live / rejected, with approve / reject / edit / delete), the probe (stats, server list, run now) and card lists for the rest
 - Module management driven by `GET /api/admin/modules`: lists and form fields come from the backend; counts under Settings → Home modules refresh after publishing, deleting or moderating
@@ -33,7 +33,7 @@ Nook is a quiet corner for writing. This native iOS client connects to your own 
 
 ## Downloads and building
 
-Prebuilt unsigned IPAs (arm64, iOS 17+) are on the [Release page](https://github.com/usxs/nook/releases/tag/ios-unsigned):
+Prebuilt unsigned IPAs (arm64, iOS 17+) are on the [Release page](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned):
 
 - `SimpleBlog-unsigned.ipa` plus a matching `.sha256`
 - An unsigned IPA cannot be installed by double-clicking. Pick one:
@@ -71,7 +71,7 @@ Pick your Team under `Signing & Capabilities`, then Run on a device or simulator
 1. Open the app and enter the backend URL (`https://` is added automatically if omitted).
 2. Sign in with the admin username and password; if two-factor is enabled a code field appears.
 3. You land on the workbench: site name, stats strip and filter tabs on top, post cards below. The `+` button creates a post; swipe a card left to pin, hide or delete.
-4. Tap a post to open the editor: the cover can be replaced, and the top-right control switches between preview and Markdown editing. In edit mode a quick toolbar sits above the keyboard.
+4. Tap a post to open the editor: fill in the title, link ID, date and tags, optionally hide it or encrypt the whole post with a passphrase, and use the toolbar for formatting and locked fragments. The top-right control switches between content, preview and compare.
 5. Settings manage content modules (moments, comments, tools, status, quirks), site info and account security.
 6. If the backend supports it and a passkey is registered, the sign-in screen also offers "Sign in with a passkey":
 
@@ -103,12 +103,12 @@ ios/
 │   ├── PasskeyLogin.swift      # ASWebAuthenticationSession handoff (iOS only)
 │   ├── Theme.swift             # semantic colours, buttons, fields, status pills, motion curves
 │   ├── AvatarView.swift        # hashed gradient avatar / real site avatar
-│   ├── CoverColorExtractor.swift # cover colour sampling and contrast
+│   ├── CoverColorExtractor.swift # colour sampling and contrast
 │   └── Views/
 │       ├── HomeView.swift      # workbench and the six top-bar interactions
 │       ├── AdminHeaderView.swift # top bar, stats strip, filter tabs
 │       ├── PostListView.swift  # post cards and swipe actions
-│       ├── PostDetailManageView.swift # editor / preview / cover
+│       ├── PostDetailManageView.swift # editor / preview / encryption
 │       ├── ModuleCenterView.swift # content module centre
 │       ├── LinksView.swift     # link management and moderation
 │       ├── ProbeView.swift     # probe stats and servers

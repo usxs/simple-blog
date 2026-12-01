@@ -1,5 +1,4 @@
 import SwiftUI
-import PhotosUI
 import SimpleBlogKit
 
 #if os(iOS)
@@ -12,6 +11,13 @@ import UIKit
 final class MarkdownEditorController: ObservableObject {
     weak var textView: UITextView?
 
+    var currentText: String { textView?.text ?? "" }
+    var selectedText: String {
+        guard let textView else { return "" }
+        let ns = (textView.text ?? "") as NSString
+        return ns.substring(with: textView.selectedRange)
+    }
+
     /// 用前缀 / 后缀包裹选区；没有选区时插入占位文字。
     func wrap(_ prefix: String, _ suffix: String = "", placeholder: String = "") {
         guard let textView else { return }
@@ -21,37 +27,67 @@ final class MarkdownEditorController: ObservableObject {
         let selected = ns.substring(with: range)
         let inner = selected.isEmpty ? placeholder : selected
         let replacement = prefix + inner + suffix
-        let updated = ns.replacingCharacters(in: range, with: replacement)
-        textView.text = updated
+        textView.text = ns.replacingCharacters(in: range, with: replacement)
         let start = range.location + (prefix as NSString).length
         textView.selectedRange = NSRange(location: start, length: (inner as NSString).length)
-        textView.delegate?.textViewDidChange?(textView)
-        textView.becomeFirstResponder()
+        notifyChange()
     }
 
-    /// 在行首插入标记（标题、引用等）。
+    /// 在选中行（或光标所在行）的行首插入标记。
     func prefixLine(_ marker: String) {
+        prefixLines(marker)
+    }
+
+    func prefixLines(_ marker: String) {
         guard let textView else { return }
-        let text = textView.text ?? ""
-        let ns = text as NSString
-        let location = textView.selectedRange.location
-        var lineStart = location
+        let ns = (textView.text ?? "") as NSString
+        let sel = textView.selectedRange
+        var lineStart = min(sel.location, ns.length)
         while lineStart > 0 && ns.character(at: lineStart - 1) != 10 { lineStart -= 1 }
-        let updated = ns.replacingCharacters(in: NSRange(location: lineStart, length: 0), with: marker)
-        textView.text = updated
-        textView.selectedRange = NSRange(location: location + (marker as NSString).length, length: 0)
-        textView.delegate?.textViewDidChange?(textView)
-        textView.becomeFirstResponder()
+        var lineEnd = min(sel.location + sel.length, ns.length)
+        while lineEnd < ns.length && ns.character(at: lineEnd) != 10 { lineEnd += 1 }
+        let range = NSRange(location: lineStart, length: lineEnd - lineStart)
+        let block = ns.substring(with: range)
+        let newBlock = block
+            .components(separatedBy: "\n")
+            .map { marker + $0 }
+            .joined(separator: "\n")
+        textView.text = ns.replacingCharacters(in: range, with: newBlock)
+        textView.selectedRange = NSRange(location: lineStart, length: (newBlock as NSString).length)
+        notifyChange()
     }
 
     func insert(_ text: String) {
+        insertBlock(text)
+    }
+
+    /// 用新文本替换选区，光标落在末尾。
+    func insertBlock(_ block: String) {
         guard let textView else { return }
+        let ns = (textView.text ?? "") as NSString
         let range = textView.selectedRange
-        let ns = textView.text as NSString
-        textView.text = ns.replacingCharacters(in: range, with: text)
-        textView.selectedRange = NSRange(location: range.location + (text as NSString).length, length: 0)
-        textView.delegate?.textViewDidChange?(textView)
-        textView.becomeFirstResponder()
+        textView.text = ns.replacingCharacters(in: range, with: block)
+        textView.selectedRange = NSRange(location: range.location + (block as NSString).length, length: 0)
+        notifyChange()
+    }
+
+    func uppercaseSelection(placeholder: String = "大写文字") {
+        guard let textView else { return }
+        let ns = (textView.text ?? "") as NSString
+        let range = textView.selectedRange
+        let selected = ns.substring(with: range)
+        let inner = (selected.isEmpty ? placeholder : selected).uppercased()
+        textView.text = ns.replacingCharacters(in: range, with: inner)
+        textView.selectedRange = NSRange(location: range.location, length: (inner as NSString).length)
+        notifyChange()
+    }
+
+    func replaceAll(_ newText: String) {
+        guard let textView else { return }
+        textView.text = newText
+        let end = (newText as NSString).length
+        textView.selectedRange = NSRange(location: end, length: 0)
+        notifyChange()
     }
 
     func focus() {
@@ -60,6 +96,12 @@ final class MarkdownEditorController: ObservableObject {
 
     func resign() {
         textView?.resignFirstResponder()
+    }
+
+    private func notifyChange() {
+        guard let textView else { return }
+        textView.delegate?.textViewDidChange?(textView)
+        textView.becomeFirstResponder()
     }
 }
 
@@ -111,9 +153,15 @@ struct MarkdownEditor: UIViewRepresentable {
 }
 #else
 final class MarkdownEditorController: ObservableObject {
+    var currentText: String { "" }
+    var selectedText: String { "" }
     func wrap(_ prefix: String, _ suffix: String = "", placeholder: String = "") {}
     func prefixLine(_ marker: String) {}
+    func prefixLines(_ marker: String) {}
     func insert(_ text: String) {}
+    func insertBlock(_ block: String) {}
+    func uppercaseSelection(placeholder: String = "大写文字") {}
+    func replaceAll(_ newText: String) {}
     func focus() {}
     func resign() {}
 }
@@ -131,626 +179,517 @@ struct MarkdownEditor: View {
 }
 #endif
 
-// MARK: - 文章详情 / 编辑
+// MARK: - 文章编辑（对齐 Web 后台）
+
+enum EditorMode: String, CaseIterable, Identifiable {
+    case edit = "内容"
+    case preview = "预览"
+    case compare = "对照"
+
+    var id: String { rawValue }
+}
 
 struct PostDetailManageView: View {
     let post: Post?
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-
-    @State private var title: String
-    @State private var content: String
-    @State private var tagsText: String
-    @State private var hidden: Bool
-    @State private var pinned: Bool
-    @State private var mode: Mode = .preview
-    @State private var isSaving = false
-    @State private var errorMessage: String?
-    @State private var scrollOffset: CGFloat = 0
-    @State private var coverColor: Color?
-    @State private var showDeleteConfirm = false
-    @State private var showDiscardConfirm = false
-    @State private var coverItem: PhotosPickerItem?
-    @State private var isUploadingCover = false
-    @State private var savedOnce = false
-    @State private var didAppear = false
-
     @StateObject private var editor = MarkdownEditorController()
 
-    private enum Mode: String, CaseIterable, Identifiable {
-        case preview, edit
-        var id: String { rawValue }
-        var title: String { self == .preview ? "预览" : "编辑" }
-    }
+    @State private var title: String
+    @State private var postID: String
+    @State private var date: String
+    @State private var tagsText: String
+    @State private var hidden: Bool
+    @State private var encOn: Bool
+    @State private var password = ""
+    @State private var content: String
+    @State private var mode: EditorMode = .edit
+
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+    @State private var locked: Bool
+    @State private var unlockPassword = ""
+    @State private var isUnlocking = false
+    @State private var unlockError: String?
+    @State private var editorPassword = ""
+
+    @State private var showDeleteConfirm = false
+    @State private var showLockPrompt = false
+    @State private var lockPassword = ""
+    @State private var showFragmentPrompt = false
+    @State private var fragmentPassword = ""
+    @State private var isWorking = false
 
     init(post: Post?) {
         self.post = post
+        let locked = post?.locked ?? false
         _title = State(initialValue: post?.title ?? "")
-        _content = State(initialValue: post?.content ?? "")
-        _tagsText = State(initialValue: (post?.allTags ?? []).joined(separator: ", "))
-        _hidden = State(initialValue: post?.isHidden ?? true)
-        _pinned = State(initialValue: post?.isPinned ?? false)
+        _postID = State(initialValue: post?.id ?? "")
+        _date = State(initialValue: post?.date ?? Self.today())
+        _tagsText = State(initialValue: (post?.tags ?? []).joined(separator: ", "))
+        _hidden = State(initialValue: post?.isHidden ?? false)
+        _encOn = State(initialValue: (post?.enc ?? false) || locked)
+        _content = State(initialValue: locked ? "" : (post?.content ?? ""))
+        _locked = State(initialValue: locked)
     }
-
-    // MARK: 派生数据
 
     private var isNew: Bool { post == nil }
 
-    private var coverURL: URL? {
-        guard let base = model.server?.url else { return nil }
-        return MarkdownMedia.firstImageURL(in: content, baseURL: base)
-    }
-
-    private var coverHeight: CGFloat { 300 }
-
-    private var words: Int {
-        content.filter { !$0.isWhitespace && !$0.isNewline }.count
-    }
-
-    private var tags: [String] {
-        tagsText
-            .split(whereSeparator: { $0 == "," || $0 == "，" })
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-    }
-
-    private var isDirty: Bool {
-        guard let post else {
-            return !title.isEmpty || !content.isEmpty || !tagsText.isEmpty || hidden == false
+    private var passwordHint: String {
+        if locked { return "文章已加密，请先解锁正文。" }
+        if post?.enc == true {
+            return "留空表示沿用原口令；填写新口令则替换。"
         }
-        return title != post.title
-            || content != (post.content ?? "")
-            || tagsText != post.allTags.joined(separator: ", ")
-            || hidden != post.isHidden
-            || pinned != post.isPinned
+        return "启用加密时必填，至少 4 位。"
     }
 
-    /// 1 = 顶栏还在封面之上；0 = 已滚过封面
-    private var coverProgress: CGFloat {
-        let passed = max(0, -scrollOffset)
-        return min(1, max(0, 1 - (passed - 120) / 120))
-    }
-
-    private var headerForeground: Color {
-        guard coverURL != nil, coverProgress > 0 else { return Theme.textPrimary }
-        return CoverPalette.contrastText(on: coverColor)
+    private var passwordPlaceholder: String {
+        (post?.enc == true) ? "设置新口令（留空表示沿用原口令）" : "设置访问口令（启用加密时必填）"
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            Theme.canvas.ignoresSafeArea()
+        VStack(spacing: 0) {
+            topBar
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    offsetReader
-                    coverSection
-                    metaSection
-                    modePicker
-                    bodySection
-                    Color.clear.frame(height: 60)
+                VStack(alignment: .leading, spacing: 14) {
+                    if let errorMessage {
+                        ErrorBanner(message: errorMessage)
+                    }
+                    metaCard
+                    if encOn {
+                        passwordCard
+                    }
+                    if locked {
+                        lockCard
+                    }
+                    editorCard
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
-            .coordinateSpace(name: "detailScroll")
             .scrollDismissesKeyboard(.interactively)
-            .ignoresSafeArea(edges: .top)
-
-            topBar
         }
+        .background(Theme.canvas.ignoresSafeArea())
         .hideNavigationChrome()
-        .onChangeCompat(of: coverItem) { item in
-            guard let item else { return }
-            Task { await replaceCover(with: item) }
-        }
-        .task {
-            guard !didAppear else { return }
-            didAppear = true
-            await loadCoverColor()
-        }
-        .onChangeCompat(of: content) { _ in
-            Task { await loadCoverColor() }
-        }
         .confirmationDialog("删除这篇文章？", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button("删除", role: .destructive) { Task { await deletePost() } }
+            Button("删除", role: .destructive) {
+                Task { await deletePost() }
+            }
             Button("取消", role: .cancel) {}
         } message: {
             Text("删除后无法恢复。")
         }
-        .confirmationDialog("放弃未保存的修改？", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
-            Button("放弃修改", role: .destructive) { dismiss() }
-            Button("继续编辑", role: .cancel) {}
-        }
-        .alert("操作失败", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("好", role: .cancel) { errorMessage = nil }
+        .alert("插入加密片段", isPresented: $showLockPrompt) {
+            SecureField("访问口令（至少 4 位）", text: $lockPassword)
+            Button("插入") { insertLockBlock() }
+            Button("取消", role: .cancel) { lockPassword = "" }
         } message: {
-            Text(errorMessage ?? "")
+            Text("选中的文字会包进 :::lock 片段，保存后由后端加密。")
         }
-    }
-
-    // MARK: 滚动偏移
-
-    private var offsetReader: some View {
-        GeometryReader { proxy in
-            Color.clear.preference(key: DetailOffsetKey.self, value: proxy.frame(in: .named("detailScroll")).minY)
-        }
-        .frame(height: 0)
-        .onPreferenceChange(DetailOffsetKey.self) { value in
-            scrollOffset = value
+        .alert("解除加密片段", isPresented: $showFragmentPrompt) {
+            SecureField("访问口令", text: $fragmentPassword)
+            Button("解除") {
+                Task { await unlockFragments() }
+            }
+            Button("取消", role: .cancel) { fragmentPassword = "" }
+        } message: {
+            Text("会用这个口令解除正文里所有加密片段。")
         }
     }
 
     // MARK: 顶栏
 
     private var topBar: some View {
-        ZStack {
-            topBarContent(foreground: headerForeground)
-                .opacity(Double(coverProgress))
-            topBarContent(foreground: Theme.textPrimary)
-                .opacity(1 - Double(coverProgress))
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 52)
-        .background(
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(Theme.canvas.opacity(0.5))
-                .opacity(1 - Double(coverProgress))
-                .ignoresSafeArea(edges: .top)
-        )
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.border)
-                .frame(height: 0.5)
-                .opacity(1 - Double(coverProgress))
-        }
-    }
-
-    private func topBarContent(foreground: Color) -> some View {
         HStack(spacing: 12) {
-            Button(action: handleBack) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(foreground)
-
-            Spacer(minLength: 0)
-
             Button {
-                withAnimation(Theme.snappy) {
-                    mode = mode == .preview ? .edit : .preview
-                }
-                if mode == .edit {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        editor.focus()
-                    }
-                }
+                dismiss()
             } label: {
-                Image(systemName: mode == .preview ? "pencil" : "eye")
-                    .font(.system(size: 15, weight: .medium))
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 34, height: 34)
+                    .background(Theme.surfaceMuted, in: Circle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(foreground)
 
-            Menu {
-                Button {
-                    withAnimation(Theme.snappy) { pinned.toggle() }
-                } label: {
-                    Label(pinned ? "取消置顶" : "置顶文章", systemImage: pinned ? "pin.slash" : "pin")
-                }
-                Button {
-                    coverItem = nil
-                    showCoverPicker = true
-                } label: {
-                    Label("更换封面", systemImage: "photo")
-                }
-                Divider()
-                Button(role: .destructive) {
-                    showDeleteConfirm = true
-                } label: {
-                    Label("删除文章", systemImage: "trash")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
+            Text(isNew ? "新建文章" : "编辑文章")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+
+            Spacer()
+
+            if isSaving || isWorking {
+                ProgressView().controlSize(.small)
             }
-            .foregroundStyle(foreground)
 
             Button {
                 Task { await save() }
             } label: {
-                ZStack {
-                    Circle().fill(Theme.accent)
-                    if isSaving {
-                        ProgressView().tint(.white).scaleEffect(0.7)
-                    } else {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.white)
-                    }
-                }
-                .frame(width: 36, height: 36)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.accent, in: Circle())
+                    .opacity(isSaving ? 0.5 : 1)
             }
             .buttonStyle(.plain)
-            .disabled(isSaving || title.trimmingCharacters(in: .whitespaces).isEmpty)
-            .opacity(title.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
+            .disabled(isSaving || isWorking)
         }
-    }
-
-    // MARK: 封面
-
-    private var coverSection: some View {
-        ZStack(alignment: .bottomLeading) {
-            if let coverURL {
-                AsyncImage(url: coverURL) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        coverPlaceholder
-                    }
-                }
-            } else {
-                coverPlaceholder
-            }
-
-            LinearGradient(
-                colors: [.clear, Theme.canvas.opacity(0.35), Theme.canvas],
-                startPoint: .center,
-                endPoint: .bottom
-            )
-            .frame(height: 140)
-        }
-        .frame(height: coverHeight)
-        .frame(maxWidth: .infinity)
-        .clipped()
-        .overlay(alignment: .bottomTrailing) {
-            Button {
-                showCoverPicker = true
-            } label: {
-                Label(isUploadingCover ? "上传中…" : (coverURL == nil ? "添加封面" : "更换封面"), systemImage: "photo")
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .foregroundStyle(Theme.textPrimary)
-            }
-            .buttonStyle(.plain)
-            .padding(16)
-            .disabled(isUploadingCover)
-        }
-        .photosPicker(isPresented: $showCoverPicker, selection: $coverItem, matching: .images)
-    }
-
-    private var coverPlaceholder: some View {
-        LinearGradient(
-            colors: [
-                (coverColor ?? Theme.accent).opacity(0.22),
-                Theme.canvas
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay(alignment: .center) {
-            Image(systemName: "photo")
-                .font(.system(size: 28, weight: .light))
-                .foregroundStyle(Theme.textTertiary.opacity(0.6))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Theme.border).frame(height: 0.5)
         }
     }
 
     // MARK: 元信息
 
-    private var metaSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            TextField("文章标题", text: $title, axis: .vertical)
-                .font(.system(size: 26, weight: .bold))
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1...3)
-                .textFieldStyle(.plain)
+    private var metaCard: some View {
+        SectionCard {
+            VStack(alignment: .leading, spacing: 14) {
+                FormField(title: "标题") {
+                    TextField("给文章起个标题", text: $title, axis: .vertical)
+                        .lineLimit(1...4)
+                        .font(.system(size: 20, weight: .semibold))
+                }
 
-            HStack(spacing: 8) {
-                metaChip(icon: "number", text: post?.id ?? "保存后自动生成")
-                metaChip(icon: "calendar", text: post?.date ?? Self.today())
-                metaChip(icon: "text.alignleft", text: "\(words) 字")
-            }
+                HStack(alignment: .top, spacing: 12) {
+                    FormField(title: "链接 ID", hint: isNew ? "留空自动生成" : nil) {
+                        TextField("链接 ID", text: $postID)
+                            .disabled(!isNew)
+                            .opacity(isNew ? 1 : 0.6)
+                    }
+                    FormField(title: "日期") {
+                        TextField("2026-12-01", text: $date)
+                    }
+                }
 
-            HStack(spacing: 6) {
-                Text("标签")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textTertiary)
-                TextField("用逗号分隔", text: $tagsText)
-                    .font(.system(size: 13))
-                    .textFieldStyle(.plain)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Theme.border, lineWidth: 1)
-            )
+                FormField(title: "标签", hint: "逗号分隔，例如：写作, 设计") {
+                    TextField("标签", text: $tagsText)
+                }
 
-            HStack(spacing: 10) {
-                statusToggle(title: "发布", isOn: Binding(
-                    get: { !hidden },
-                    set: { hidden = !$0 }
-                ), tint: Theme.success)
-                statusToggle(title: "置顶", isOn: $pinned, tint: Theme.accent)
+                Toggle("在前端隐藏", isOn: $hidden)
+                    .tint(Theme.accent)
+                Toggle("整篇加密", isOn: $encOn)
+                    .tint(Theme.accent)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 6)
-        .padding(.bottom, 16)
     }
 
-    private func metaChip(icon: String, text: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.system(size: 10, weight: .medium))
-            Text(text)
-                .font(.system(size: 11))
-                .lineLimit(1)
-        }
-        .foregroundStyle(Theme.textTertiary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Theme.surfaceMuted, in: Capsule())
-    }
-
-    private func statusToggle(title: String, isOn: Binding<Bool>, tint: Color) -> some View {
-        Button {
-            withAnimation(Theme.snappy) { isOn.wrappedValue.toggle() }
-            Haptics.tap()
-        } label: {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(isOn.wrappedValue ? tint : Theme.textTertiary.opacity(0.35))
-                    .frame(width: 6, height: 6)
-                Text(title)
+    private var passwordCard: some View {
+        SectionCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("访问口令")
                     .font(.system(size: 13, weight: .medium))
-            }
-            .foregroundStyle(isOn.wrappedValue ? Theme.textPrimary : Theme.textTertiary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(
-                isOn.wrappedValue ? tint.opacity(0.12) : Theme.surfaceMuted,
-                in: Capsule()
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: 模式切换
-
-    private var modePicker: some View {
-        HStack(spacing: 0) {
-            ForEach(Mode.allCases) { item in
-                Button {
-                    withAnimation(Theme.snappy) { mode = item }
-                } label: {
-                    Text(item.title)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(mode == item ? Theme.textPrimary : Theme.textTertiary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
-                        .background(
-                            mode == item ? Theme.surface : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.horizontal, 20)
-        .padding(.bottom, 14)
-    }
-
-    // MARK: 正文
-
-    private var bodySection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if mode == .preview {
-                if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("还没有正文，切到「编辑」开始写吧。")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.textTertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                } else {
-                    MarkdownView(markdown: content, baseURL: model.server?.url)
-                        .padding(.horizontal, 20)
-                }
-            } else {
-                MarkdownEditor(text: $content, controller: editor)
-                    .frame(height: 460)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                    .foregroundStyle(Theme.textSecondary)
+                SecureField(passwordPlaceholder, text: $password)
+                    .font(.system(size: 16))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 11)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(Theme.border, lineWidth: 1)
                     )
-                    .padding(.horizontal, 20)
-                    .toolbar {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            editorToolbar
+                Text(passwordHint)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+    }
+
+    private var lockCard: some View {
+        SectionCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.fill")
+                        .foregroundStyle(Theme.warning)
+                    Text("正文已加密，输入口令解锁后编辑")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Theme.textPrimary)
+                }
+                HStack(spacing: 10) {
+                    SecureField("访问口令", text: $unlockPassword)
+                        .font(.system(size: 16))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(Theme.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Theme.border, lineWidth: 1)
+                        )
+                    Button {
+                        Task { await unlock() }
+                    } label: {
+                        Text(isUnlocking ? "解锁中…" : "解锁")
+                            .font(.system(size: 14, weight: .semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isUnlocking)
+                }
+                if let unlockError {
+                    Text(unlockError)
+                        .font(.caption)
+                        .foregroundStyle(Theme.danger)
+                }
+            }
+        }
+    }
+
+    // MARK: 编辑器
+
+    private var editorCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("模式", selection: $mode) {
+                ForEach(EditorMode.allCases) { item in
+                    Text(item.rawValue).tag(item)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            markdownToolbar
+
+            Group {
+                switch mode {
+                case .edit:
+                    MarkdownEditor(text: $content, controller: editor)
+                        .frame(minHeight: 440)
+                case .preview:
+                    ScrollView {
+                        MarkdownView(markdown: content, baseURL: model.server?.url)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(minHeight: 440)
+                case .compare:
+                    HStack(spacing: 0) {
+                        MarkdownEditor(text: $content, controller: editor)
+                        Divider()
+                        ScrollView {
+                            MarkdownView(markdown: content, baseURL: model.server?.url)
+                                .padding(12)
                         }
                     }
+                    .frame(height: 460)
+                }
             }
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Theme.border, lineWidth: 1)
+            )
+            .opacity(locked ? 0.45 : 1)
+            .allowsHitTesting(!locked)
         }
     }
 
-    private var editorToolbar: some View {
+    private var markdownToolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                toolbarButton("textformat.size", "标题") { editor.prefixLine("## ") }
-                toolbarButton("bold", "加粗") { editor.wrap("**", "**", placeholder: "加粗文字") }
-                toolbarButton("italic", "斜体") { editor.wrap("_", "_", placeholder: "斜体文字") }
-                toolbarButton("chevron.left.forwardslash.chevron.right", "代码") { editor.wrap("`", "`", placeholder: "code") }
-                toolbarButton("text.quote", "引用") { editor.prefixLine("> ") }
-                toolbarButton("link", "链接") { editor.wrap("[", "](https://)", placeholder: "链接文字") }
-                toolbarButton("list.bullet", "列表") { editor.prefixLine("- ") }
-
-                PhotosPicker(selection: $coverItem, matching: .images) {
-                    Image(systemName: "photo")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Theme.accent)
-                }
-                .onChangeCompat(of: coverItem) { item in
-                    guard let item else { return }
-                    Task { await insertImage(with: item) }
-                }
-
-                toolbarButton("eye", "预览") {
-                    editor.resign()
-                    withAnimation(Theme.snappy) { mode = .preview }
-                }
+            HStack(spacing: 6) {
+                tool("H1") { editor.prefixLines("# ") }
+                tool("H2") { editor.prefixLines("## ") }
+                tool("H3") { editor.prefixLines("### ") }
+                Divider().frame(height: 18)
+                tool("B") { editor.wrap("**", "**", placeholder: "加粗文字") }
+                tool("I") { editor.wrap("*", "*", placeholder: "斜体文字") }
+                tool("S") { editor.wrap("~~", "~~", placeholder: "删除线") }
+                tool("AA") { editor.uppercaseSelection() }
+                tool("引用") { editor.prefixLines("> ") }
+                tool("代码") { editor.wrap("`", "`", placeholder: "code") }
+                tool("链接") { editor.wrap("[", "](https://example.com)", placeholder: "文字") }
+                tool("图片") { editor.wrap("![", "](https://example.com/a.png)", placeholder: "描述") }
+                tool("• 列表") { editor.prefixLines("- ") }
+                tool("1. 列表") { editor.prefixLines("1. ") }
+                tool("—") { editor.insert("\n\n---\n\n") }
+                tool("加密片段") { showLockPrompt = true }
+                tool("解除片段") { showFragmentPrompt = true }
             }
-            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
         }
+        .opacity(locked ? 0.45 : 1)
+        .allowsHitTesting(!locked)
     }
 
-    private func toolbarButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+    private func tool(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 28, height: 28)
-                .accessibilityLabel(label)
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
+                .background(Theme.surfaceMuted, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: 操作
+    // MARK: 动作
 
-    private func handleBack() {
-        if isDirty {
-            showDiscardConfirm = true
-        } else {
+    private func save() async {
+        errorMessage = nil
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else {
+            errorMessage = "请填写文章标题"
+            return
+        }
+        if locked {
+            errorMessage = "请先输入口令解锁后再保存"
+            return
+        }
+        if encOn && password.isEmpty && editorPassword.isEmpty && post?.enc != true {
+            errorMessage = "启用加密需要设置访问口令"
+            return
+        }
+        if encOn && !password.isEmpty && password.count < 4 {
+            errorMessage = "口令至少 4 位"
+            return
+        }
+
+        isSaving = true
+        defer { isSaving = false }
+
+        var item: [String: JSONValue] = [
+            "title": .string(trimmedTitle),
+            "date": .string(date.trimmingCharacters(in: .whitespaces)),
+            "tags": .string(tagsText.trimmingCharacters(in: .whitespaces)),
+            "hidden": .bool(hidden),
+            "enc": .bool(encOn),
+            "content": .string(content)
+        ]
+        let idValue = post?.id ?? postID.trimmingCharacters(in: .whitespaces)
+        if !idValue.isEmpty {
+            item["id"] = .string(idValue)
+        }
+        if encOn {
+            if !password.isEmpty {
+                item["encPassword"] = .string(password)
+            } else if !editorPassword.isEmpty {
+                item["encPassword"] = .string(editorPassword)
+            }
+        }
+
+        do {
+            try await model.savePostItem(item)
+            model.showToast("文章已保存")
             dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
-    private func save() async {
-        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanTitle.isEmpty else {
-            errorMessage = "标题不能为空"
+    private func unlock() async {
+        guard let id = post?.id else { return }
+        guard !unlockPassword.isEmpty else {
+            unlockError = "请输入访问口令"
             return
         }
-        isSaving = true
-        defer { isSaving = false }
-        let draft = PostDraft(
-            id: post?.id,
-            title: cleanTitle,
-            content: content,
-            tags: tags,
-            hidden: hidden,
-            pinned: pinned,
-            date: post?.date
-        )
+        isUnlocking = true
+        unlockError = nil
+        defer { isUnlocking = false }
         do {
-            try await model.save(draft)
-            savedOnce = true
-            model.showToast("已保存")
-            Haptics.success()
-            dismiss()
+            let plain = try await model.unlockPost(id: id, password: unlockPassword)
+            content = plain
+            editorPassword = unlockPassword
+            locked = false
+            unlockPassword = ""
+            model.showToast("已解锁，可以编辑正文了")
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            unlockError = error.localizedDescription
         }
+    }
+
+    private func insertLockBlock() {
+        guard lockPassword.count >= 4 else {
+            model.showToast("口令至少 4 位")
+            return
+        }
+        let selected = editor.selectedText
+        let inner = selected.isEmpty ? "这里是要加密的文字或图片 Markdown" : selected
+        editor.insertBlock(":::lock \(lockPassword)\n\(inner)\n:::")
+        lockPassword = ""
+        model.showToast("已插入加密片段，保存后生效")
+    }
+
+    private func unlockFragments() async {
+        let payloads = lockedPayloads()
+        guard !payloads.isEmpty else {
+            model.showToast("正文里没有加密片段")
+            return
+        }
+        guard !fragmentPassword.isEmpty else {
+            model.showToast("请输入访问口令")
+            return
+        }
+        isWorking = true
+        var success = 0
+        var failure = 0
+        for payload in payloads {
+            do {
+                let plain = try await model.unlockFragment(payload: payload, password: fragmentPassword)
+                replaceLockedLine(payload: payload, with: plain)
+                success += 1
+            } catch {
+                failure += 1
+            }
+        }
+        isWorking = false
+        fragmentPassword = ""
+        if failure == 0 {
+            model.showToast("已解除 \(success) 个加密片段")
+        } else {
+            model.showToast("解除 \(success) 个，失败 \(failure) 个")
+        }
+    }
+
+    private func lockedPayloads() -> [String] {
+        content
+            .components(separatedBy: "\n")
+            .compactMap { line in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard trimmed.hasPrefix(":::locked ") else { return nil }
+                let payload = String(trimmed.dropFirst(":::locked ".count))
+                    .trimmingCharacters(in: .whitespaces)
+                return payload.isEmpty ? nil : payload
+            }
+    }
+
+    private func replaceLockedLine(payload: String, with plain: String) {
+        var lines = content.components(separatedBy: "\n")
+        var index = 0
+        while index < lines.count {
+            let trimmed = lines[index].trimmingCharacters(in: .whitespaces)
+            if trimmed == ":::locked \(payload)" {
+                lines[index] = plain
+                if index + 1 < lines.count, lines[index + 1].trimmingCharacters(in: .whitespaces) == ":::" {
+                    lines.remove(at: index + 1)
+                }
+            }
+            index += 1
+        }
+        content = lines.joined(separator: "\n")
     }
 
     private func deletePost() async {
-        guard let post else {
-            dismiss()
-            return
-        }
+        guard let post else { return }
+        isWorking = true
+        defer { isWorking = false }
         do {
             try await model.delete(post)
             model.showToast("已删除")
             dismiss()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = error.localizedDescription
         }
-    }
-
-    private func loadCoverColor() async {
-        guard let url = coverURL else {
-            coverColor = nil
-            return
-        }
-        if let color = await CoverPalette.topColor(from: url) {
-            withAnimation(.easeInOut(duration: 0.35)) {
-                coverColor = color
-            }
-        }
-    }
-
-    private func replaceCover(with item: PhotosPickerItem) async {
-        guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-        isUploadingCover = true
-        defer { isUploadingCover = false }
-        do {
-            let url = try await model.uploadImage(data: data, filename: "cover-\(Int(Date().timeIntervalSince1970)).jpg")
-            content = Self.replacingCover(in: content, with: url)
-            await loadCoverColor()
-        } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
-    }
-
-    private func insertImage(with item: PhotosPickerItem) async {
-        guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-        isUploadingCover = true
-        defer { isUploadingCover = false }
-        do {
-            let url = try await model.uploadImage(data: data, filename: "image-\(Int(Date().timeIntervalSince1970)).jpg")
-            editor.insert("\n![](" + url + ")\n")
-        } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
-    }
-
-    private static func replacingCover(in markdown: String, with url: String) -> String {
-        let patterns = [
-            #"!\[([^\]]*)\]\(([^)\s]+)\)"#,
-            #"<img[^>]+src=\"[^\"]+\"[^>]*>"#
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern, options: []),
-               let match = regex.firstMatch(in: markdown, options: [], range: NSRange(markdown.startIndex..<markdown.endIndex, in: markdown)),
-               let range = Range(match.range, in: markdown) {
-                let replacement = "![](\(url))"
-                return markdown.replacingCharacters(in: range, with: replacement)
-            }
-        }
-        return "![](\(url))\n\n" + markdown
     }
 
     private static func today() -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: Date())
-    }
-
-    // MARK: 状态
-
-    @State private var showCoverPicker = false
-}
-
-// MARK: - PreferenceKey
-
-private struct DetailOffsetKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
     }
 }

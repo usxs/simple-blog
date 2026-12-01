@@ -149,10 +149,10 @@ function normalizeSocials(stored) {
 }
 
 const DEFAULTS = {
-  name: process.env.SITE_NAME || 'Nook',
+  name: process.env.SITE_NAME || '站点',
   avatarText: process.env.SITE_AVATAR || '',
   title: process.env.SITE_TITLE || '',
-  subtitle: process.env.SITE_SUBTITLE || '安静、自在的写作小天地。',
+  subtitle: process.env.SITE_SUBTITLE || '这里是我的个人博客，记录技术、折腾与生活。',
   // 后台入口路径（不带斜杠）。改成别的字符串就能藏起来，例如 ADMIN_PATH=dashboard
   adminPath: process.env.ADMIN_PATH || 'admin'
 };
@@ -270,7 +270,7 @@ function getSite() {
   const stored = readStored();
   const source = Object.keys(stored).length ? stored : {};
   const name = pickText(source.name, DEFAULTS.name, LIMITS.name);
-  const genericTitles = ['站点', 'Nook'];
+  const genericTitles = ['站点', '简单博客'];
   const avatarText = pickText(source.avatarText, DEFAULTS.avatarText || name.slice(0, 1), LIMITS.avatarText);
   return {
     name,
@@ -349,7 +349,7 @@ function saveSite(patch) {
   }
 
   const nextName = pickText(p.name, current.name, LIMITS.name);
-  const genericTitles = ['站点', 'Nook'];
+  const genericTitles = ['站点', '简单博客'];
   const nextTitle = (p.title === undefined && (!current.title || current.title === current.name || genericTitles.indexOf(current.title) >= 0)) ? nextName : pickText(p.title, current.title, LIMITS.title);
   const next = {
     name: nextName,

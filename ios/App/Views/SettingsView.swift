@@ -25,7 +25,7 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             AvatarBadge(text: model.site.avatarText ?? model.site.name, size: 40)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(model.site.name ?? model.site.title ?? "Nook")
+                                Text(model.site.name ?? model.site.title ?? "简单博客")
                                     .font(.body.weight(.medium))
                                     .foregroundStyle(.primary)
                                 Text(model.site.subtitle ?? "编辑站点信息")
@@ -246,7 +246,7 @@ struct SiteEditorView: View {
                 }
                 Section("基本信息") {
                     LabeledContent("站点名") {
-                        TextField("Nook", text: Binding(
+                        TextField("简单博客", text: Binding(
                             get: { draft.name ?? "" },
                             set: { draft.name = $0 }
                         ))

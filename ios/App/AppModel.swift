@@ -425,6 +425,32 @@ final class AppModel: ObservableObject {
         await refreshCounts()
     }
 
+    /// 按 Web 后台的字段原样保存文章（支持自定义 ID、日期、加密口令）。
+    func savePostItem(_ item: [String: JSONValue]) async throws {
+        guard let client else {
+            throw APIError(kind: .invalidResponse, message: "尚未连接服务器")
+        }
+        _ = try await client.savePostItem(item)
+        await loadPosts()
+        await refreshCounts()
+    }
+
+    /// 解锁整篇加密文章，返回明文正文。
+    func unlockPost(id: String, password: String) async throws -> String {
+        guard let client else {
+            throw APIError(kind: .invalidResponse, message: "尚未连接服务器")
+        }
+        return try await client.unlockPost(id: id, password: password)
+    }
+
+    /// 解除正文里的一个 :::locked 片段，返回明文。
+    func unlockFragment(payload: String, password: String) async throws -> String {
+        guard let client else {
+            throw APIError(kind: .invalidResponse, message: "尚未连接服务器")
+        }
+        return try await client.unlockFragment(payload: payload, password: password)
+    }
+
     func delete(_ post: Post) async throws {
         guard let client else { return }
         try await client.deletePost(id: post.id)

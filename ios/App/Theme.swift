@@ -8,7 +8,7 @@ import AppKit
 
 // MARK: - 语义化色彩 / 间距 / 动效
 
-/// Nook 的设计系统：高对比、低饱和、语义化。
+/// 简单博客 的设计系统：高对比、低饱和、语义化。
 /// 所有颜色都走动态色，浅色 / 深色模式随系统切换。
 enum Theme {
 
@@ -137,7 +137,7 @@ private extension NSColor {
 
 extension View {
     /// 标准卡片：白底 / 深色微提亮 + 细边框 + 弥散阴影
-    func nookCard(padding: CGFloat = 16) -> some View {
+    func cardStyle(padding: CGFloat = 16) -> some View {
         self
             .padding(padding)
             .background(
@@ -152,7 +152,7 @@ extension View {
     }
 
     /// 只加表面 + 圆角，不带内边距（列表行、缩略图容器用）
-    func nookSurface(radius: CGFloat = Theme.cardRadius) -> some View {
+    func surfaceStyle(radius: CGFloat = Theme.cardRadius) -> some View {
         self
             .background(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -349,7 +349,7 @@ struct SectionCard<Content: View>: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .nookCard()
+        .cardStyle()
     }
 }
 

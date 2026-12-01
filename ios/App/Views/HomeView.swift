@@ -24,7 +24,7 @@ struct HomeView: View {
     }
 
     private var siteName: String {
-        model.site.name ?? "Nook"
+        model.site.name ?? "简单博客"
     }
 
     private var stats: WorkbenchStats {

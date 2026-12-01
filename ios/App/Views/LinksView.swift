@@ -52,12 +52,25 @@ struct LinksView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("状态", selection: $filter) {
-                ForEach(LinkFilter.allCases) { item in
-                    Text("\(item.title) \(count(item))").tag(item)
+            HStack(spacing: 10) {
+                Picker("状态", selection: $filter) {
+                    ForEach(LinkFilter.allCases) { item in
+                        Text("\(item.title) \(count(item))").tag(item)
+                    }
                 }
+                .pickerStyle(.segmented)
+
+                Button {
+                    showNewLink = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Theme.accent, in: Circle())
+                }
+                .buttonStyle(.plain)
             }
-            .pickerStyle(.segmented)
             .padding(.horizontal, 20)
 
             HStack(spacing: 8) {

@@ -17,11 +17,30 @@ struct ModuleFeedView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text(module.label)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                Spacer()
+                Button {
+                    showCompose = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Theme.accent, in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+
             if items.isEmpty {
                 ContentUnavailableView(
                     "还没有\(module.label)",
                     systemImage: moduleSymbol(module.icon ?? ""),
-                    description: Text("点右上角 + 新增一条。")
+                    description: Text("点右上角的 + 新增一条。")
                 )
                 .frame(maxWidth: .infinity, minHeight: 240)
             } else {

@@ -1,18 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Nook">
-  <defs>
-    <linearGradient id="nook-bg" x1="8" y1="6" x2="90" y2="92" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#5B9CFF"/>
-      <stop offset=".55" stop-color="#2F6FEA"/>
-      <stop offset="1" stop-color="#1743B8"/>
-    </linearGradient>
-    <linearGradient id="nook-sheen" x1="6" y1="10" x2="60" y2="90" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".28"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="92" height="92" rx="24" fill="url(#nook-bg)"/>
-  <rect x="2" y="2" width="92" height="92" rx="24" fill="url(#nook-sheen)"/>
-  <path d="M94 26V8a6 6 0 0 0-6-6H70l24 24Z" fill="#FFFFFF" fill-opacity=".22"/>
-  <path d="M70 2h18a6 6 0 0 1 6 6v18" fill="none" stroke="#FFFFFF" stroke-opacity=".35" stroke-width="1.2"/>
-  <path d="M33 70V30l30 34V30" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img"><text x="48" y="52" text-anchor="middle" dominant-baseline="central" fill="#F4F4F5" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-weight="600" font-size="72">简</text></svg>

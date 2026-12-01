@@ -85,7 +85,7 @@ struct ServerSetupView: View {
                 .padding(20)
             }
             .background(Theme.pageBackground)
-            .navigationTitle("Nook")
+            .navigationTitle("简单博客")
             .navigationBarTitleDisplayModeInline()
         }
         .onAppear {

@@ -241,7 +241,7 @@ struct AdminHeaderContent: View {
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .nookSurface(radius: 12)
+        .surfaceStyle(radius: 12)
     }
 
     private var divider: some View {

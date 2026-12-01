@@ -266,4 +266,38 @@ public func runProbe() async throws {
     struct Empty: Encodable {}
     let _: EmptyEnvelope = try await post("api/probe-now", body: Empty())
 }
+
+// MARK: - 文章编辑器（与 Web 后台一致）
+
+/// POST /api/save { module: "posts", item } —— 按 Web 后台的字段原样提交
+public func savePostItem(_ item: [String: JSONValue]) async throws -> SaveResult {
+    struct Body: Encodable {
+        let module: String
+        let item: [String: JSONValue]
+    }
+    let envelope: SaveEnvelope = try await post("api/save", body: Body(module: "posts", item: item))
+    return SaveResult(item: envelope.item, posts: envelope.data, version: envelope.version)
+}
+
+/// POST /api/admin/post/unlock { id, password } → 解密后的正文
+public func unlockPost(id: String, password: String) async throws -> String {
+    struct Body: Encodable {
+        let id: String
+        let password: String
+    }
+    struct Envelope: Decodable { let content: String? }
+    let envelope: Envelope = try await post("api/admin/post/unlock", body: Body(id: id, password: password))
+    return envelope.content ?? ""
+}
+
+/// POST /api/admin/unlock-fragment { payload, password } → 解密后的片段
+public func unlockFragment(payload: String, password: String) async throws -> String {
+    struct Body: Encodable {
+        let payload: String
+        let password: String
+    }
+    struct Envelope: Decodable { let content: String? }
+    let envelope: Envelope = try await post("api/admin/unlock-fragment", body: Body(payload: payload, password: password))
+    return envelope.content ?? ""
+}
 }

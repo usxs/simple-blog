@@ -40,7 +40,7 @@ docker run -d --name simple-blog-backend --restart unless-stopped \
   ghcr.io/usxs/simple-blog-backend:latest
 ```
 
-镜像：<https://github.com/usxs/nook/pkgs/container/simple-blog-backend>，标签 `latest` 与版本号；覆盖 `linux/amd64` 与 `linux/arm64`。
+镜像：<https://github.com/usxs/simple-blog/pkgs/container/simple-blog-backend>，标签 `latest` 与版本号；覆盖 `linux/amd64` 与 `linux/arm64`。
 
 用 compose 的话，把仓库里的 `docker-compose.hub.yml` 和 `.env.example` 拷到目录里，改名 `.env` 后：
 
@@ -142,7 +142,7 @@ server {
 | 想改代码长期维护 | 建议 | Fork 或新建仓库后改地址，之后从 `upstream` 同步更新 |
 
 Fork 后上游更新不会自动过来：GitHub 上点 **Sync fork**，或本地
-`git remote add upstream https://github.com/usxs/nook.git && git fetch upstream && git merge upstream/v1`。
+`git remote add upstream https://github.com/usxs/simple-blog.git && git fetch upstream && git merge upstream/v1`。
 
 ### 方式 A：连接 Git 仓库（需要你账号下的仓库）
 
@@ -158,7 +158,7 @@ Fork 后上游更新不会自动过来：GitHub 上点 **Sync fork**，或本地
    | --- | --- |
    | `SITE_URL` | `https://www.example.com` |
    | `API_BASE_URL` | `https://api.example.com` |
-   | `SITE_NAME` | `Nook` |
+   | `SITE_NAME` | `简单博客` |
    | `SITE_BIO` | 一句话站点简介 |
 
    > 改了环境变量需要重新部署一次才会生效。
@@ -171,7 +171,7 @@ Fork 后上游更新不会自动过来：GitHub 上点 **Sync fork**，或本地
 curl -s https://www.example.com/ | head -20          # 首页
 curl -s https://www.example.com/robots.txt
 curl -s https://www.example.com/sitemap.xml | head  # 应看到 /post/<id> 真实路径
-curl -s https://www.example.com/posts | grep '<title>'   # 应为「文章 · Nook」
+curl -s https://www.example.com/posts | grep '<title>'   # 应为「文章 · 简单博客」
 ```
 
 ### 方式 B：命令行上传（不需要 Fork）
