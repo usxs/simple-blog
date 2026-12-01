@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="handbook/images/logo.svg" width="84" height="84" alt="Simple Blog logo">
+  <img src="handbook/images/logo.svg" width="84" height="84" alt="Nook logo">
 </p>
 
-<h1 align="center">Simple Blog</h1>
+<h1 align="center">Nook</h1>
 
-<p align="center"><strong>Simple Blog — anything but simple.</strong></p>
+<p align="center"><strong>Nook — a quiet corner for writing.</strong></p>
 
 [简体中文](README.md) · **English**
 
@@ -93,7 +93,7 @@ On phones the sidebar collapses into a **liquid-glass bottom bar** that hides on
 
 ### iOS app
 
-`ios/` is a native client (SwiftUI plus a modular networking layer, iOS 17+). On first launch you enter your own backend domain and sign in with username, password and a TOTP code; once the backend is on v3.3+ with a passkey registered, the same screen can sign in with a passkey through a system-browser handoff and a one-time code. App v1.1 brings a floating glass top bar with spring-animated tab underlines, a title that shrinks and rebounds while scrolling, a search icon that morphs into a field, and cover-derived text contrast; after signing in you can browse, search, preview Markdown, write posts and upload images, and manage every content module (moments, comments, tools, status, quirks) plus site settings and account security via `/api/admin/modules`; the session lives in the Keychain.
+`ios/` is a native client (SwiftUI plus a modular networking layer, iOS 17+) — the Nook mobile workbench. On first launch you enter your own backend domain and sign in with username, password and a TOTP code; once the backend is on v3.2+ with a passkey registered, the same screen can sign in with a passkey through a system-browser handoff and a one-time code. App v1.2 is rebuilt around Halo Console and Apple HIG ideas: a semantic colour system, a floating glass top bar, a stats strip, filter tabs with a double-spring underline, a title that shrinks while scrolling and rebounds when pulled, a search icon that morphs into a field, and an editor whose top bar adapts to the cover colour, with a Markdown quick toolbar and separate preview/edit modes. After signing in you can manage posts (pin / hide / delete), every content module (moments, comments, tools, status, quirks), site settings and account security (password, two-factor, passkeys, sessions); the session lives in the Keychain.
 
 The project is generated with XcodeGen: run `cd ios && xcodegen generate`, open `SimpleBlog.xcodeproj`, and press Run. See [ios/README.en.md](ios/README.en.md) for details and backend requirements.
 
@@ -466,7 +466,7 @@ Pages project → **Settings → Environment variables** (add to both Production
 | --- | --- | --- |
 | `SITE_URL` | `https://www.example.com` | Site URL used by canonical / OG / sitemap |
 | `API_BASE_URL` | `https://api.example.com` | Backend URL used by Functions to fetch posts and the sitemap |
-| `SITE_NAME` | `Simple Blog` | Site name (SSR page titles) |
+| `SITE_NAME` | `Nook` | Site name (SSR page titles) |
 | `SITE_BIO` | `Notes on tech and life.` | Site description (SSR descriptions) |
 
 #### 3.2 Adjust the site's own information

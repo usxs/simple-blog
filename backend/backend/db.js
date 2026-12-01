@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS posts (
   tag TEXT NOT NULL DEFAULT '',
   tags TEXT NOT NULL DEFAULT '[]',
   hidden INTEGER NOT NULL DEFAULT 0,
+  pinned INTEGER NOT NULL DEFAULT 0,
   enc INTEGER NOT NULL DEFAULT 0,
   encsalt TEXT NOT NULL DEFAULT '',
   enciv TEXT NOT NULL DEFAULT '',
@@ -122,6 +123,13 @@ for (const table of ['posts', 'moments']) {
   const cols = all('PRAGMA table_info(' + table + ')');
   if (!cols.some((c) => c.name === 'encpwd')) {
     db.exec('ALTER TABLE ' + table + " ADD COLUMN encpwd TEXT NOT NULL DEFAULT ''");
+  }
+}
+// 兼容已有数据库：老库没有 pinned 列时补上（文章置顶）
+{
+  const cols = all('PRAGMA table_info(posts)');
+  if (!cols.some((c) => c.name === 'pinned')) {
+    db.exec('ALTER TABLE posts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
   }
 }
 

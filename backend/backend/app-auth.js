@@ -189,7 +189,7 @@ function errorPage(title, detail) {
 }
 
 function renderPage(options) {
-  const siteName = escapeHtml(options.siteName || '简单博客');
+  const siteName = escapeHtml(options.siteName || 'Nook');
   const redirect = JSON.stringify(options.redirect);
   const state = JSON.stringify(options.state || '');
 
@@ -256,7 +256,7 @@ function renderPage(options) {
 <main class="card">
   <div class="brand"><span class="dot" aria-hidden="true"></span>${siteName}</div>
   <h1>登录到 App</h1>
-  <p class="hint" id="hint">使用本站账号登录，完成后会自动返回「简单博客」App。</p>
+  <p class="hint" id="hint">使用本站账号登录，完成后会自动返回「Nook」App。</p>
 
   <form id="login-form" novalidate>
     <label>用户名<input id="username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
@@ -437,9 +437,9 @@ function handleLoginPage(req, res) {
   const parsed = new URL(req.url || '/app-login', 'http://localhost');
   const redirect = normalizeRedirect(parsed.searchParams.get('redirect'));
   if (!redirect) {
-    return html(res, 400, errorPage('回调地址不受信任', '请从「简单博客」App 内重新打开登录页面。'));
+    return html(res, 400, errorPage('回调地址不受信任', '请从「Nook」App 内重新打开登录页面。'));
   }
-  let siteName = '简单博客';
+  let siteName = 'Nook';
   try {
     const info = auth.getSiteInfo();
     if (info && (info.name || info.title)) siteName = info.name || info.title;

@@ -20,7 +20,7 @@ struct LoginView: View {
 
     private var siteName: String {
         let name = model.site.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.isEmpty ? "简单博客" : name
+        return name.isEmpty ? "Nook" : name
     }
 
     var body: some View {

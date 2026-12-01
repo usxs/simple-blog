@@ -64,17 +64,22 @@ struct SimpleBlogCheck {
             title: title,
             content: "## 你好\n\n来自 `simpleblog-check` 的测试 \(stamp)。",
             tags: ["iOS", "冒烟"],
-            hidden: false
+            hidden: false,
+            pinned: true
         )
         let saved = try await client.savePost(draft)
         guard let savedID = saved.item?.id else {
             throw CheckError.failed("保存后没有返回文章 id")
         }
         try expect(saved.item?.title == title, "保存后标题一致")
-        pass("POST /api/save（id=\(savedID)）")
+        try expect(saved.item?.isPinned == true, "置顶字段写入成功")
+        pass("POST /api/save（id=\(savedID)，置顶）")
 
         let page = try await client.fetchPosts()
         try expect(page.posts.contains { $0.id == savedID }, "同步列表包含新文章")
+        if let synced = page.posts.first(where: { $0.id == savedID }) {
+            try expect(synced.isPinned, "同步返回置顶状态")
+        }
         pass("GET /api/sync?module=posts（\(page.posts.count) 篇）")
 
         var edited = draft

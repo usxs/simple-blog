@@ -106,6 +106,7 @@ function rowToItem(row) {
     tag: row.tag,
     tags: tags,
     hidden: Boolean(row.hidden),
+    pinned: Boolean(row.pinned),
     enc: Boolean(row.enc),
     encsalt: row.encsalt || '',
     enciv: row.enciv || '',
@@ -125,6 +126,7 @@ function itemToRow(item, table) {
     String(item.tag || ''),
     JSON.stringify(Array.isArray(item.tags) ? item.tags : normalizeTags(item.tag || '')),
     item.hidden ? 1 : 0,
+    item.pinned ? 1 : 0,
     item.enc ? 1 : 0,
     String(item.encsalt || ''),
     String(item.enciv || ''),
@@ -139,10 +141,10 @@ function itemToRow(item, table) {
 }
 
 const UPSERT_SQL = (table) =>
-  'INSERT INTO ' + table + ' (id, title, date, tag, tags, hidden, enc, encsalt, enciv, enctag, enchint, encpwd, mtime, content, created_at, updated_at) ' +
-  'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+  'INSERT INTO ' + table + ' (id, title, date, tag, tags, hidden, pinned, enc, encsalt, enciv, enctag, enchint, encpwd, mtime, content, created_at, updated_at) ' +
+  'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
   'ON CONFLICT(id) DO UPDATE SET title = excluded.title, date = excluded.date, tag = excluded.tag, tags = excluded.tags, ' +
-  'hidden = excluded.hidden, enc = excluded.enc, encsalt = excluded.encsalt, enciv = excluded.enciv, enctag = excluded.enctag, ' +
+  'hidden = excluded.hidden, pinned = excluded.pinned, enc = excluded.enc, encsalt = excluded.encsalt, enciv = excluded.enciv, enctag = excluded.enctag, ' +
   'enchint = excluded.enchint, encpwd = excluded.encpwd, mtime = excluded.mtime, content = excluded.content, updated_at = excluded.updated_at';
 
 // ---- 读 ----
@@ -360,8 +362,10 @@ function saveItem(mod, input) {
 
   if (mod === 'posts') {
     item.id = sanitizeId(item.id || item.title || ('post-' + Date.now()));
-    const exists = db.get('SELECT id, created_at FROM posts WHERE id = ?', item.id);
+    const exists = db.get('SELECT id, created_at, pinned FROM posts WHERE id = ?', item.id);
     if (exists) item.id = exists.id;
+    // 局部更新（网页后台只提交表单字段）时保留已有置顶状态
+    if (exists && item.pinned === undefined) item.pinned = Boolean(exists.pinned);
     item.date = item.date || cnDateOf(new Date());
     if (!exists || !item.mtime) item.mtime = Date.now();
     db.run(UPSERT_SQL('posts'), ...itemToRow(item, 'posts'));

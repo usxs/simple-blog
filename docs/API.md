@@ -181,7 +181,7 @@ POST /api/admin/site
 `module` 取值：`posts` / `moments` / `tools` / `status` / `quirky` / `comments`。
 
 - 除 `comments` 外均为公开；匿名请求 `posts` 只拿摘要，登录后（带会话 Cookie）才返回含正文 `content` 的全文；
-- 摘要条目字段：`id/title/date/tag/tags/hidden/locked/enchint/mtime/excerpt`。`hidden` 表示文章设为「前台隐藏」，匿名请求会被过滤掉，登录后台仍可见；`locked` 为 true 表示整篇加密，此时 `excerpt` 恒为空；
+- 摘要条目字段：`id/title/date/tag/tags/hidden/pinned/locked/enchint/mtime/excerpt`。`hidden` 表示文章设为「前台隐藏」，匿名请求会被过滤掉，登录后台仍可见；`pinned` 为 true 表示置顶；`locked` 为 true 表示整篇加密，此时 `excerpt` 恒为空；
 - 传 `version` 可做增量判断，命中时返回 `{"updated": false, ...}`；
 - 响应带 `ETag`，可以用 `If-None-Match` 换 304；
 - `module=comments` 需要登录，返回含待审核评论的完整列表。
@@ -406,7 +406,7 @@ IndexNow 配置优先读取 `data/indexnow.json`（后台写入），没有再�
 
 | module | 必填字段 |
 | --- | --- |
-| `posts` | `title`、`content`；`id` 缺省时由标题或时间戳生成 |
+| `posts` | `title`、`content`；可选 `pinned: true` 置顶；`id` 缺省时由标题或时间戳生成 |
 | `moments` / `tools` / `status` / `quirky` | 各自内容字段，`id` 缺省自动生成 |
 | `comments` | `postId`、评论 `id`，用于审核（`status: approved`）与作者回复（`replyAuthor/replyContent/replyDate`） |
 

@@ -1,23 +1,24 @@
-# Simple Blog for iOS
+# Nook for iOS
 
-A native iOS client: enter your own backend domain, sign in with username + password + TOTP or a passkey, then browse, write and upload images, and manage every content module plus account security from your phone.
+Nook is a quiet corner for writing. This native iOS client connects to your own Nook backend: enter the domain, sign in with username + password (and a TOTP code) or a passkey, then manage posts and every content module from your phone.
 
 <img src="Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" width="120" alt="App icon">
 
 ## What it does
 
 - First launch asks for the backend URL (`https://blog.example.com`, or `http://192.168.1.10:33001` on a LAN), with recent-server history
-- Username/password login with automatic two-factor prompt (TOTP code or backup code)
-- Passkey login: opens the backend's secure handoff page, confirms with Face ID / Touch ID in the system browser, and returns to the app with a one-time code
-- Home top navigation: floating glass bar, spring-animated tab underlines, two-edge gradient masks, a large title that shrinks and rebounds while scrolling, a search icon that morphs into a field, and text contrast derived from the cover image
-- Post list with search (title / tags / body), pull to refresh and Markdown detail
-- Create, edit, delete and hide posts; comma-separated tags; Markdown preview
-- Pick photos from the library, upload them to the backend and insert the Markdown image syntax
+- Username / password sign-in with automatic two-factor handling (TOTP or backup code)
+- Passkey sign-in: the backend's handoff page opens in the system browser, you confirm with Face ID / Touch ID, and a one-time code returns you to the app
+- Workbench home: floating glass top bar, stats strip (posts / drafts / pending comments / pinned), filter tabs with a double-spring underline, gradient masks at both ends of the tag strip, and a title that shrinks while scrolling and rebounds slightly when pulled down
+- The search icon morphs into a rounded field and filters by title / tags / body as you type
+- Post cards show a cover thumbnail (collapsed when absent), status pill, tags, date and word count; swipe left to pin, hide or delete
+- Post editor: the top bar adapts its text colour to the cover's dominant colour, preview and Markdown editing are separate, and a quick toolbar above the keyboard offers heading, bold, code, image and preview
+- Pick photos from the library; they upload and are inserted as Markdown images. Covers can be replaced in place
 - Module management: moments, comments (approve / reject / reply), tools, status, quirks; list and form fields come from the backend's `GET /api/admin/modules`
-- Site settings: name, title, subtitle, avatar text, footer filings and social links
-- Security center: change password, change username, two-factor, backup codes, passkeys, login devices (revoke / rename / block)
-- Dark mode plus iOS 18 dark and tinted icons; the in-app avatar always follows the site's avatar text
-- Session stored in the Keychain and cleared on logout; server address and username kept in local settings
+- Site settings: name, title, subtitle, avatar text, footer filings, social links
+- Security centre: password, username, two-factor, backup codes, passkeys, sessions (revoke / rename / block)
+- Dark mode plus iOS 18 dark and tinted app icons; the in-app avatar uses the site's real avatar image when present, otherwise a low-saturation gradient derived from the name
+- The session lives in the Keychain and is cleared on sign-out; server address and username stay in local settings
 
 ## Requirements
 
@@ -26,95 +27,111 @@ A native iOS client: enter your own backend domain, sign in with username + pass
 | iOS | 17.0+ |
 | Xcode | 16.0+ (with the iOS 17 SDK) |
 | Project generation | [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.4x |
-| Backend | v3.2+; v3.1 works for username/password login |
+| Backend | v3.4+ (pinned posts, module metadata, brand defaults); v3.1 is enough for password-only use |
 
-## Installer and packaging
+## Downloads and building
 
-Prebuilt unsigned IPAs (arm64, iOS 17+) live on the [release](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned):
+Prebuilt unsigned IPAs (arm64, iOS 17+) are on the [Release page](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned):
 
-- `SimpleBlog-unsigned.ipa` plus a `.sha256` checksum file
-- An unsigned IPA cannot be installed directly; pick one route:
-  - **Sideloadly / AltStore / SideStore**: import the IPA and re-sign with your Apple ID (free accounts last 7 days, paid developer accounts a year)
-  - **TrollStore**: installs unsigned IPAs directly on supported systems
-  - **Your own developer certificate**: open the project in Xcode and Run, or export a signed build with `xcodebuild -exportArchive`
+- `SimpleBlog-unsigned.ipa` plus a matching `.sha256`
+- An unsigned IPA cannot be installed by double-clicking. Pick one:
+  - **Sideloadly / AltStore / SideStore**: import the IPA and re-sign with your Apple ID (free accounts last 7 days, paid developer accounts 1 year)
+  - **TrollStore**: installs unsigned IPAs directly on supported iOS versions
+  - **Your own certificate**: open the project in Xcode and Run, or export a signed build with `xcodebuild -exportArchive`
 
-With Xcode installed locally, rebuild in one command:
+With Xcode installed you can also rebuild in one command:
 
 ```bash
 cd ios
 ./scripts/build-ipa.sh          # output: ios/SimpleBlog-unsigned.ipa
 ```
 
-Requires Xcode 16+ and `xcodegen`. CI builds it automatically via `.github/workflows/ios-ipa.yml` on a macOS runner; pushes touching `ios/**` refresh the release asset.
+This needs Xcode 16+ and `xcodegen`. CI builds it automatically on a macOS runner via `.github/workflows/ios-ipa.yml`; pushing to `ios/**` refreshes the Release assets.
 
-## Generate and run
+## Generate the project and run
 
 ```bash
-# Install XcodeGen (pick one)
+# install XcodeGen (either way)
 brew install xcodegen
-# or download a release from https://github.com/yonaskolb/XcodeGen/releases and put xcodegen on PATH
+# or download it from https://github.com/yonaskolb/XcodeGen/releases and put it on PATH
 
 cd ios
 xcodegen generate
 open SimpleBlog.xcodeproj
 ```
 
-Select your Team under `Signing & Capabilities`, then run on a device or simulator.
+Pick your Team under `Signing & Capabilities`, then Run on a device or simulator.
 
 > On the simulator use `http://127.0.0.1:33001` for a backend on the same Mac; on a real device use the Mac's LAN address, e.g. `http://192.168.1.10:33001`.
 
 ## First run
 
-1. Enter the backend domain (the `https://` prefix is optional and defaults to https).
-2. Sign in with the admin account; if two-factor is enabled, a verification code field appears.
-3. After sign-in you land on the post list. The pencil button composes, swiping left deletes, and the detail page menu edits or deletes.
-4. If the backend supports it and a passkey is registered, the login screen also shows "Sign in with passkey":
+1. Open the app and enter the backend URL (`https://` is added automatically if omitted).
+2. Sign in with the admin username and password; if two-factor is enabled a code field appears.
+3. You land on the workbench: site name, stats strip and filter tabs on top, post cards below. The `+` button creates a post; swipe a card left to pin, hide or delete.
+4. Tap a post to open the editor: the cover can be replaced, and the top-right control switches between preview and Markdown editing. In edit mode a quick toolbar sits above the keyboard.
+5. Settings manage content modules (moments, comments, tools, status, quirks), site info and account security.
+6. If the backend supports it and a passkey is registered, the sign-in screen also offers "Sign in with a passkey":
 
    App → `ASWebAuthenticationSession` opens `https://your-domain/app-login?redirect=simpleblog://auth&state=…`
-   → passkey (or password) confirmation on the page → callback `simpleblog://auth?code=…&state=…`
-   → app calls `POST /api/auth/app/exchange` to get a session token.
+   → confirm the passkey (or password) on that page → redirect to `simpleblog://auth?code=…&state=…`
+   → the app calls `POST /api/auth/app/exchange` to get a session token.
 
-   The app never touches WebAuthn private keys and never shares Safari cookies.
+   The app never touches the WebAuthn private key and never shares Safari's cookies.
 
 ## Backend requirements
 
-- Username/password login needs no backend changes.
-- The passkey handoff needs backend v3.3+ (`backend/backend/app-auth.js`, routes `/app-login` and `/api/auth/app/*`).
-- Behind a reverse proxy, make sure `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` match your real HTTPS domain, otherwise passkey registration/login verification fails.
-- The callback allowlist only accepts `simpleblog://` by default; set `APP_AUTH_REDIRECTS=myapp://auth` (comma separated) to add schemes.
-- The backend must live at the domain root, not under a subpath like `/blog` — the app relies on root-absolute `/api/*` like the web client does.
+- Password sign-in needs no backend changes.
+- Pinned posts (`pinned`) need backend v3.4+; older backends ignore the field on save.
+- The passkey handoff needs backend v3.2+ (`backend/backend/app-auth.js`, routes `/app-login` and `/api/auth/app/*`).
+- Behind a reverse proxy, make sure `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` are your real HTTPS domain, or passkey registration / sign-in will fail verification.
+- The redirect allowlist only permits `simpleblog://` by default; set `APP_AUTH_REDIRECTS=myapp://auth` (comma separated) to customise the scheme.
+- The backend must be served at the domain root; it cannot live under a sub-path like `/blog` (the app, like the web UI, relies on root-level `/api/*`).
 
-## Layout
+## Project layout
 
 ```
 ios/
-├── project.yml                 # XcodeGen spec
-├── Config/Info.plist           # generated by xcodegen; declares the simpleblog:// URL scheme
-├── Resources/Assets.xcassets   # app icon and accent color
+├── project.yml                 # XcodeGen project description
+├── Config/Info.plist           # generated by xcodegen, includes the simpleblog:// URL scheme
+├── Resources/Assets.xcassets   # app icons (including dark / tinted) and accent colour
 ├── App/                        # SwiftUI layer
 │   ├── SimpleBlogApp.swift     # @main
-│   ├── AppModel.swift          # auth state, post list, save / upload / delete
+│   ├── AppModel.swift          # auth state, posts / modules / security data and actions
 │   ├── PasskeyLogin.swift      # ASWebAuthenticationSession handoff (iOS only)
-│   ├── Design.swift            # colors, avatar, fields, buttons
-│   └── Views/                  # setup, login, list, detail, editor, Markdown rendering
+│   ├── Theme.swift             # semantic colours, buttons, fields, status pills, motion curves
+│   ├── AvatarView.swift        # hashed gradient avatar / real site avatar
+│   ├── CoverColorExtractor.swift # cover colour sampling and contrast
+│   └── Views/
+│       ├── HomeView.swift      # workbench and the six top-bar interactions
+│       ├── AdminHeaderView.swift # top bar, stats strip, filter tabs
+│       ├── PostListView.swift  # post cards and swipe actions
+│       ├── PostDetailManageView.swift # editor / preview / cover
+│       ├── ModuleCenterView.swift # content module centre
+│       ├── ModuleItemEditorView.swift # dynamic module form
+│       ├── CommentsView.swift  # comment moderation and replies
+│       ├── SettingsView.swift  # site settings and security centre
+│       └── SecurityViews.swift # password / username / TOTP / passkeys / sessions
 └── SimpleBlogKit/              # SwiftPM networking layer (independently testable)
     ├── Sources/SimpleBlogKit/
     │   ├── ServerAddress.swift
     │   ├── APIClient.swift
     │   ├── AuthAPI.swift
+    │   ├── AdminAPI.swift      # module metadata, comments, sessions, security settings
     │   ├── Models.swift
+    │   ├── JSONValue.swift
     │   ├── APIError.swift
     │   └── KeychainSessionStore.swift
-    ├── Sources/SimpleBlogCheck/ # command-line smoke test
-    └── Tests/                  # XCTest (needs Xcode)
+    ├── Sources/SimpleBlogCheck/ # command-line smoke tests
+    └── Tests/                  # XCTest (requires Xcode)
 ```
 
 ## Networking notes
 
-- `URLSession` cookie storage is disabled: the app sends `Cookie: console_session=…` explicitly, which keeps the session under its own control.
-- Non-GET requests carry `Origin: https://your-domain`, satisfying the backend's `assertSameOrigin` CSRF check; native requests without an Origin header are also accepted.
-- The session token comes from either the login response `Set-Cookie` or the `token` field of `/api/auth/app/exchange`.
-- Uploaded image URLs are scheme-normalized: the backend builds absolute URLs with `x-forwarded-proto || 'https'`, so plain-HTTP deployments return https links; the kit rewrites them to the server's real scheme.
+- The app does not use `URLSession`'s cookie store: it puts the token into `Cookie: console_session=…` manually, keeping session control explicit.
+- Non-GET requests carry `Origin: https://your-domain` to satisfy the backend's `assertSameOrigin` CSRF check; native requests without an Origin are also accepted.
+- Sessions come from two places: the `Set-Cookie` on sign-in, or the `token` returned by `/api/auth/app/exchange`.
+- After an image upload the returned absolute URL is scheme-normalised: the backend derives it from `x-forwarded-proto` (or whether the connection is encrypted), and the kit corrects it to the server's real scheme.
 
 ## Testing
 
@@ -122,14 +139,14 @@ ios/
 cd ios/SimpleBlogKit
 swift build
 
-# Smoke test against a running backend (creates and deletes an iOS-冒烟-* post)
+# smoke test against a running backend (creates and deletes an iOS-冒烟-* post)
 SIMPLEBLOG_TEST_SERVER=http://127.0.0.1:33001 \
 SIMPLEBLOG_TEST_USERNAME=admin \
 SIMPLEBLOG_TEST_PASSWORD=your-password \
 swift run simpleblog-check
 ```
 
-With Xcode installed you can also run XCTest:
+With Xcode you can also run the XCTest suite:
 
 ```bash
 cd ios/SimpleBlogKit
@@ -138,13 +155,13 @@ SIMPLEBLOG_TEST_SERVER=http://127.0.0.1:33001 SIMPLEBLOG_TEST_PASSWORD=… swift
 
 ## Known limitations
 
-- Not included: IndexNow / Telegram push, link review, backup and migration, probe nodes — those stay in the web admin.
-- Markdown rendering is a lightweight in-house implementation, not full CommonMark; tables and footnotes fall back to paragraphs.
-- Passkey login depends on the system browser; if no passkey is available, username/password still works.
-- To support LAN HTTP backends, `Info.plist` enables `NSAllowsArbitraryLoads`. If you only deploy HTTPS, remove it before App Store submission to tighten transport security.
+- Not included yet: IndexNow / Telegram push, link moderation, backup and migration, probe nodes — these still live in the web admin.
+- Markdown rendering is a lightweight in-house implementation, not full CommonMark; tables and footnotes render as plain paragraphs.
+- Passkey sign-in relies on the system browser; if no passkey is available, username + password still works.
+- To support LAN HTTP backends, `Info.plist` enables `NSAllowsArbitraryLoads`. If you only serve HTTPS, remove that key before shipping.
 
 ## Security notes
 
-- The session token lives in the Keychain (`AfterFirstUnlockThisDeviceOnly`); the app never stores the password.
-- Handoff codes are single-use and expire after 60 seconds; code creation is limited to 20/min and exchange to 40/min.
-- Logging out calls `/api/auth/logout` to invalidate the server session and removes the Keychain entry.
+- The session token lives in the Keychain (`AfterFirstUnlockThisDeviceOnly`); the app never stores the plaintext password.
+- One-time codes are single-use and expire after 60 seconds; creating codes is limited to 20/min and exchanging to 40/min.
+- Signing out calls `/api/auth/logout` to invalidate the server session and removes the local Keychain entry.

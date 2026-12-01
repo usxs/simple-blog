@@ -3,6 +3,17 @@
 本项目的所有重要变更记录在此文件中，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.4.0-v3] - 2026-12-01
+
+### 新增
+
+- 文章「置顶」字段 `pinned`：Markdown front matter 写 `pinned: 1`，`GET /api/sync` 与保存响应都会带上；网页后台表单编辑文章时会保留原有置顶状态
+
+### 改进
+
+- 品牌更名为 **Nook（角落）**：默认站点名、副标题、App 登录页文案与 App 显示名同步调整（已有站点可在后台「站点设置」里自行修改）
+- iOS App v1.2：按 Halo Console 与 iOS HIG 重做排版——语义色系统（浅色 `#F4F5F7` / 深色 `#0B0D11`）、工作台首页（毛玻璃悬浮顶栏、指标概览、筛选 Tab 双弹簧下划线）、文章编辑页（封面主色自适应顶栏、Markdown 快捷工具栏、预览/编辑分离）、SF Symbols 与哈希渐变头像；新增深色与着色 App 图标
+
 ## [3.3.0-v3] - 2026-12-01
 
 ### 新增

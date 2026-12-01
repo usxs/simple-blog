@@ -74,13 +74,13 @@ struct CommentsView: View {
                 Text(comment.author ?? "匿名")
                     .font(.subheadline.weight(.semibold))
                 if comment.isAdmin == true {
-                    StatusPill(text: "站长", color: Theme.accent)
+                    StatusPill(text: "站长", tone: .accent)
                 }
                 Spacer(minLength: 0)
                 if let status = comment.status {
                     StatusPill(
                         text: status == "approved" ? "已通过" : (status == "pending" ? "待审核" : status),
-                        color: status == "approved" ? .green : (status == "pending" ? .orange : .secondary)
+                        tone: status == "approved" ? .success : (status == "pending" ? .warning : .neutral)
                     )
                 }
             }

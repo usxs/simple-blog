@@ -1,6 +1,6 @@
-# 简单博客 iOS 客户端
+# Nook iOS 客户端
 
-原生 iOS 客户端：填自己的后端域名，用账号密码 + 两步验证码，或通行密钥登录，然后在手机上浏览、写文章、传图，并管理后端的全部内容模块与账号安全。
+Nook（角落）是一个安静、自在的写作小天地。这个原生 iOS 客户端连接你自己的 Nook 后端：填域名，用账号密码 + 两步验证码或通行密钥登录，然后在手机上管理文章与全部内容模块。
 
 <img src="Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" width="120" alt="App icon">
 
@@ -9,14 +9,15 @@
 - 首次打开填写后端地址（`https://blog.example.com`，内网可用 `http://192.168.1.10:33001`），支持最近使用记录
 - 账号密码登录，自动识别两步验证（TOTP 或备份码）
 - 通行密钥登录：打开后端的安全中转页，在系统浏览器里用 Face ID / Touch ID 确认，再通过一次性授权码回到 App
-- 首页顶部导航：玻璃悬浮顶栏、Tab 双弹簧下划线、两端渐变遮罩、滚动时大标题收缩回弹、搜索图标形变展开、顶栏按封面主色适配文字明暗
-- 文章列表与搜索（标题 / 标签 / 正文）、下拉刷新、Markdown 详情
-- 写文章 / 编辑 / 删除 / 隐藏，标签用逗号分隔，支持 Markdown 预览
-- 从相册选图，上传到后端后自动插入 Markdown 图片语法
+- 工作台首页：毛玻璃悬浮顶栏、指标概览条（文章 / 草稿 / 待审评论 / 置顶）、筛选 Tab 双弹簧下划线、标签滚动两端渐变遮罩、大标题随滚动收缩并在下拉时轻微回弹放大
+- 搜索图标形变展开为圆角输入框，按标题 / 标签 / 正文实时过滤
+- 文章卡片：封面缩略图（无封面自动收起）、状态胶囊、标签、日期与字数；左滑置顶、隐藏、删除
+- 文章编辑：封面主色自适应顶栏文字明暗，预览 / Markdown 编辑分离，键盘上方有标题、加粗、代码、插图、预览快捷工具栏
+- 从相册选图，上传到后端后自动插入 Markdown 图片语法；封面可直接更换
 - 模块化管理：瞬间、评论（通过 / 拒绝 / 回复）、工具、状态、奇奇怪怪；列表与表单字段由后端 `GET /api/admin/modules` 下发
 - 站点设置：名称、标题、副标题、头像文字、页脚备案、社交链接
 - 安全中心：改密码、改用户名、两步验证、备份码、通行密钥、登录设备（下线 / 重命名 / 封禁）
-- 深色模式与 iOS 18 深色 / 着色图标；App 内头像始终跟随站点「头像文字」
+- 深色模式与 iOS 18 深色 / 着色图标；App 内头像优先使用站点真实头像，没有时按昵称哈希生成低饱和渐变
 - 会话保存在钥匙串，退出登录时清除；服务器地址与账号留在本机设置里
 
 ## 环境要求
@@ -26,7 +27,7 @@
 | iOS | 17.0+ |
 | Xcode | 16.0+（含 iOS 17 SDK） |
 | 工程生成 | [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.4x |
-| 后端 | v3.2+；仅用账号密码时 v3.1 也可以 |
+| 后端 | v3.4+（文章置顶、模块元数据与品牌默认值）；仅用账号密码时 v3.1 也可以 |
 
 ## 安装包与打包
 
@@ -67,8 +68,10 @@ open SimpleBlog.xcodeproj
 
 1. 打开 App，填写后端域名（可以不带 `https://`，默认补 https）。
 2. 用管理员账号密码登录；开启了两步验证会多出验证码输入框。
-3. 登录成功后进入文章列表，右上角笔形按钮写文章，列表左滑删除，详情页右上角菜单可编辑 / 删除。
-4. 如果后端支持且已注册通行密钥，登录页会多出「使用通行密钥登录」：
+3. 登录后进入工作台：顶部是站点名、指标条与筛选 Tab，下面是文章卡片；右上角「+」新建，卡片左滑可置顶 / 隐藏 / 删除。
+4. 点文章进入编辑页：顶部封面可更换，右上角切换预览 / 编辑；编辑态键盘上方有 Markdown 快捷工具栏。
+5. 设置页可管理内容模块（瞬间、评论、工具、状态、奇奇怪怪）、站点信息与账号安全。
+6. 如果后端支持且已注册通行密钥，登录页会多出「使用通行密钥登录」：
 
    App → `ASWebAuthenticationSession` 打开 `https://你的域名/app-login?redirect=simpleblog://auth&state=…`
    → 页面里确认通行密钥（或账密）→ 回跳 `simpleblog://auth?code=…&state=…`
@@ -79,7 +82,8 @@ open SimpleBlog.xcodeproj
 ## 后端要求与配置
 
 - 账号密码登录不需要改后端。
-- 通行密钥中转需要后端 v3.3+（`backend/backend/app-auth.js`，路由 `/app-login`、`/api/auth/app/*`）。
+- 文章置顶（`pinned`）需要后端 v3.4+，否则保存时该字段会被忽略。
+- 通行密钥中转需要后端 v3.2+（`backend/backend/app-auth.js`，路由 `/app-login`、`/api/auth/app/*`）。
 - 反向代理后请确认 `WEBAUTHN_RP_ID` 与 `WEBAUTHN_ORIGIN` 是你的真实域名（HTTPS），否则通行密钥注册 / 登录会校验失败。
 - 回调白名单默认只允许 `simpleblog://`；如需自定义 scheme，设置 `APP_AUTH_REDIRECTS=myapp://auth`（逗号分隔）。
 - 后端必须部署在域名根路径，不能挂在 `/blog` 之类子路径下（App 和 Web 一样依赖根路径的 `/api/*`）。
@@ -90,19 +94,32 @@ open SimpleBlog.xcodeproj
 ios/
 ├── project.yml                 # XcodeGen 工程描述
 ├── Config/Info.plist           # 由 xcodegen 生成，含 simpleblog:// URL scheme
-├── Resources/Assets.xcassets   # AppIcon 与主题色
+├── Resources/Assets.xcassets   # AppIcon（含深色 / 着色）与主题色
 ├── App/                        # SwiftUI 界面层
 │   ├── SimpleBlogApp.swift     # @main
-│   ├── AppModel.swift          # 登录状态、文章列表、保存 / 上传 / 删除
+│   ├── AppModel.swift          # 登录状态、文章 / 模块 / 安全数据与操作
 │   ├── PasskeyLogin.swift      # ASWebAuthenticationSession 中转登录（仅 iOS）
-│   ├── Design.swift            # 颜色、头像、输入框、按钮
-│   └── Views/                  # 设置、登录、列表、详情、编辑、Markdown 渲染
+│   ├── Theme.swift             # 语义色、按钮、输入框、状态胶囊、动效曲线
+│   ├── AvatarView.swift        # 哈希渐变头像 / 站点真实头像
+│   ├── CoverColorExtractor.swift # 封面主色采样与对比度
+│   └── Views/
+│       ├── HomeView.swift      # 工作台首页与 6 套顶栏交互
+│       ├── AdminHeaderView.swift # 顶栏、指标条、筛选 Tab
+│       ├── PostListView.swift  # 文章卡片与左滑操作
+│       ├── PostDetailManageView.swift # 文章编辑 / 预览 / 封面
+│       ├── ModuleCenterView.swift # 内容模块中心
+│       ├── ModuleItemEditorView.swift # 模块动态表单
+│       ├── CommentsView.swift  # 评论审核与回复
+│       ├── SettingsView.swift  # 站点设置与安全中心
+│       └── SecurityViews.swift # 密码 / 用户名 / TOTP / 通行密钥 / 会话
 └── SimpleBlogKit/              # SwiftPM 网络层（可独立测试）
     ├── Sources/SimpleBlogKit/
     │   ├── ServerAddress.swift
     │   ├── APIClient.swift
     │   ├── AuthAPI.swift
+    │   ├── AdminAPI.swift      # 模块元数据、评论、会话、安全设置
     │   ├── Models.swift
+    │   ├── JSONValue.swift
     │   ├── APIError.swift
     │   └── KeychainSessionStore.swift
     ├── Sources/SimpleBlogCheck/ # 命令行冒烟测试
@@ -114,7 +131,7 @@ ios/
 - 不使用 `URLSession` 自带的 Cookie 存储：App 手动把 token 放进 `Cookie: console_session=…`，登录态更可控。
 - 非 GET 请求会带 `Origin: https://你的域名`，满足后端 CSRF 的 `assertSameOrigin` 校验；不带 Origin 的原生请求后端也会放行。
 - 会话来源有两处：登录响应的 `Set-Cookie`，或 `/api/auth/app/exchange` 返回的 `token`。
-- 上传图片后会对返回的绝对地址做 scheme 归一化：后端用 `x-forwarded-proto || 'https'` 拼地址，纯 HTTP 部署时会返回 https 链接，Kit 会按服务器真实 scheme 纠正。
+- 上传图片后会对返回的绝对地址做 scheme 归一化：后端用 `x-forwarded-proto`（无则按连接是否加密）拼地址，Kit 会按服务器真实 scheme 纠正。
 
 ## 测试
 

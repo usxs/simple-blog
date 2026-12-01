@@ -568,7 +568,7 @@ struct SessionsView: View {
                 Text(session.deviceLabel)
                     .font(.subheadline.weight(.medium))
                 if session.isCurrent {
-                    StatusPill(text: "本机", color: .green)
+                    StatusPill(text: "本机", tone: .success)
                 }
                 Spacer(minLength: 0)
             }

@@ -110,6 +110,7 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
     public var tag: String?
     public var tags: [String]?
     public var hidden: Bool?
+    public var pinned: Bool?
     public var content: String?
     public var mtime: Double?
     public var locked: Bool?
@@ -122,6 +123,7 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
         tag: String? = nil,
         tags: [String]? = nil,
         hidden: Bool? = nil,
+        pinned: Bool? = nil,
         content: String? = nil,
         mtime: Double? = nil,
         locked: Bool? = nil,
@@ -133,6 +135,7 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
         self.tag = tag
         self.tags = tags
         self.hidden = hidden
+        self.pinned = pinned
         self.content = content
         self.mtime = mtime
         self.locked = locked
@@ -140,6 +143,8 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
     }
 
     public var isHidden: Bool { hidden ?? false }
+
+    public var isPinned: Bool { pinned ?? false }
 
     public var allTags: [String] {
         if let tags, !tags.isEmpty { return tags }
@@ -179,14 +184,16 @@ public struct PostDraft: Encodable, Sendable {
     public var content: String
     public var tags: [String]
     public var hidden: Bool
+    public var pinned: Bool
     public var date: String?
 
-    public init(id: String? = nil, title: String, content: String, tags: [String] = [], hidden: Bool = false, date: String? = nil) {
+    public init(id: String? = nil, title: String, content: String, tags: [String] = [], hidden: Bool = false, pinned: Bool = false, date: String? = nil) {
         self.id = id
         self.title = title
         self.content = content
         self.tags = tags
         self.hidden = hidden
+        self.pinned = pinned
         self.date = date
     }
 }

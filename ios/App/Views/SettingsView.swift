@@ -25,7 +25,7 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             AvatarBadge(text: model.site.avatarText ?? model.site.name, size: 40)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(model.site.name ?? model.site.title ?? "简单博客")
+                                Text(model.site.name ?? model.site.title ?? "Nook")
                                     .font(.body.weight(.medium))
                                     .foregroundStyle(.primary)
                                 Text(model.site.subtitle ?? "编辑站点信息")
@@ -63,10 +63,16 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    NavigationLink {
+                        ModuleCenterView()
+                            .environmentObject(model)
+                    } label: {
+                        Label("管理内容模块", systemImage: "square.grid.2x2")
+                    }
                 } header: {
                     Text("首页模块")
                 } footer: {
-                    Text("关闭后该模块不会出现在 App 首页与站点导航中。")
+                    Text("关闭后该模块不会出现在站点导航中；「管理内容模块」可编辑文章以外的内容。")
                 }
 
                 Section("账号与安全") {
@@ -229,7 +235,7 @@ struct SiteEditorView: View {
                 }
                 Section("基本信息") {
                     LabeledContent("站点名") {
-                        TextField("简单博客", text: Binding(
+                        TextField("Nook", text: Binding(
                             get: { draft.name ?? "" },
                             set: { draft.name = $0 }
                         ))

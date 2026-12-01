@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="handbook/images/logo.svg" width="84" height="84" alt="简单博客 logo">
+  <img src="handbook/images/logo.svg" width="84" height="84" alt="Nook logo">
 </p>
 
-<h1 align="center">简单博客</h1>
+<h1 align="center">Nook</h1>
 
-<p align="center"><strong>简单博客，并不“简单”</strong></p>
+<p align="center"><strong>Nook（角落）· 安静、自在的写作小天地</strong></p>
 
 **简体中文** · [English](README.en.md)
 
@@ -118,7 +118,7 @@
 
 ### iOS App
 
-`ios/` 里是原生客户端（SwiftUI + 模块化网络层，iOS 17+）：首次打开填写自己的后端域名，用账号密码 + 两步验证码登录；后端 v3.3+ 配置好通行密钥后，也可以走「系统浏览器中转 + 一次性授权码」用通行密钥登录。App v1.1 的顶部导航为玻璃悬浮顶栏 + 双弹簧 Tab 下划线，滚动时大标题收缩回弹、搜索图标形变展开、顶栏按封面主色适配文字明暗；登录后可浏览、搜索、预览 Markdown、写文章、传图，并通过 `/api/admin/modules` 管理瞬间、评论、工具、状态、奇奇怪怪等全部内容，以及站点信息与账号安全（改密码、两步验证、通行密钥、登录设备），会话保存在钥匙串。
+`ios/` 里是原生客户端（SwiftUI + 模块化网络层，iOS 17+），即 Nook 的移动工作台：首次打开填写自己的后端域名，用账号密码 + 两步验证码登录；后端 v3.2+ 配置好通行密钥后，也可以走「系统浏览器中转 + 一次性授权码」用通行密钥登录。App v1.2 按 Halo Console 与 iOS HIG 重做排版——语义色系统、毛玻璃悬浮顶栏、指标概览、筛选 Tab 双弹簧下划线、大标题滚动收缩与下拉回弹、搜索图标形变展开、文章编辑页按封面主色适配文字明暗，并提供 Markdown 快捷工具栏与预览/编辑分离。登录后可管理文章（置顶 / 隐藏 / 删除）、瞬间、评论、工具、状态、奇奇怪怪等全部内容，以及站点信息与账号安全（改密码、两步验证、通行密钥、登录设备），会话保存在钥匙串。
 
 工程用 XcodeGen 管理：`cd ios && xcodegen generate`，然后打开 `SimpleBlog.xcodeproj` 运行；细节与后端要求见 [ios/README.md](ios/README.md)。
 
@@ -492,7 +492,7 @@ Pages 项目 → **Settings → Environment variables**（Production 与 Preview
 | --- | --- | --- |
 | `SITE_URL` | `https://www.example.com` | canonical / OG / sitemap 用的站点地址 |
 | `API_BASE_URL` | `https://api.example.com` | Functions 抓文章与 sitemap 的后端地址 |
-| `SITE_NAME` | `简单博客` | 站点名称（SSR 页面标题） |
+| `SITE_NAME` | `Nook` | 站点名称（SSR 页面标题） |
 | `SITE_BIO` | `记录技术与生活。` | 站点简介（SSR 描述） |
 
 #### 3.2 改站点自身的信息

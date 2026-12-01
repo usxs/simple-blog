@@ -67,6 +67,7 @@ function parseMdText(raw, opts) {
   const tags = normalizeTags(meta.tags !== undefined && meta.tags !== null ? meta.tags : meta.tag);
   const boolOf = (v) => v === true || v === 1 || v === '1' || v === 'true' || v === 'yes';
   const hidden = boolOf(meta.hidden);
+  const pinned = boolOf(meta.pinned);
   const enc = boolOf(meta.enc);
 
   return {
@@ -76,6 +77,7 @@ function parseMdText(raw, opts) {
     tag: String(meta.tag || tags[0] || ''),
     tags: tags,
     hidden: hidden,
+    pinned: pinned,
     enc: enc,
     encsalt: String(meta.encsalt || ''),
     enciv: String(meta.enciv || ''),
@@ -111,6 +113,7 @@ function buildMdText(item, type) {
     lines.push('mtime: ' + mtime);
     if (tags.length) lines.push('tags: ' + tags.join(', '));
     if (item.hidden) lines.push('hidden: 1');
+    if (item.pinned) lines.push('pinned: 1');
     if (item.enc) {
       lines.push('enc: 1');
       lines.push('encsalt: ' + String(item.encsalt || ''));

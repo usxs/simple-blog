@@ -80,6 +80,7 @@ function summarizeItem(item) {
     tag: item.tag,
     tags: Array.isArray(item.tags) ? item.tags : normalizeTags(item.tag || ''),
     hidden: Boolean(item.hidden),
+    pinned: Boolean(item.pinned),
     locked: locked,
     enchint: locked ? String(item.enchint || '') : '',
     mtime: item.mtime,

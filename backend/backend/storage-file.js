@@ -317,6 +317,13 @@ function saveItem(mod, input) {
     const mdPath = path.join(subDir, item.id + '.md');
     const isNew = !fs.existsSync(mdPath);
     if (!fs.existsSync(subDir)) fs.mkdirSync(subDir, { recursive: true });
+    // 局部更新（例如网页后台只提交表单字段）时保留已有的置顶标记
+    if (item.pinned === undefined && !isNew) {
+      try {
+        const prev = mdparse.parseMdText(fs.readFileSync(mdPath, 'utf8'), { id: item.id });
+        item.pinned = prev.pinned;
+      } catch (e) {}
+    }
     item.date = item.date || cnDateOf(new Date());
     if (isNew || !item.mtime) item.mtime = Date.now();
     writeFileAtomic(mdPath, buildMdContent(item, 'posts'));
