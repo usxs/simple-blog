@@ -24,6 +24,25 @@ A native iOS client: enter your own backend domain, sign in with username + pass
 | Project generation | [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.4x |
 | Backend | v3.2+; v3.1 works for username/password login |
 
+## Installer and packaging
+
+Prebuilt unsigned IPAs (arm64, iOS 17+) live on the [release](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned):
+
+- `SimpleBlog-unsigned.ipa` plus a `.sha256` checksum file
+- An unsigned IPA cannot be installed directly; pick one route:
+  - **Sideloadly / AltStore / SideStore**: import the IPA and re-sign with your Apple ID (free accounts last 7 days, paid developer accounts a year)
+  - **TrollStore**: installs unsigned IPAs directly on supported systems
+  - **Your own developer certificate**: open the project in Xcode and Run, or export a signed build with `xcodebuild -exportArchive`
+
+With Xcode installed locally, rebuild in one command:
+
+```bash
+cd ios
+./scripts/build-ipa.sh          # output: ios/SimpleBlog-unsigned.ipa
+```
+
+Requires Xcode 16+ and `xcodegen`. CI builds it automatically via `.github/workflows/ios-ipa.yml` on a macOS runner; pushes touching `ios/**` refresh the release asset.
+
 ## Generate and run
 
 ```bash

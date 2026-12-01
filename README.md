@@ -122,6 +122,8 @@
 
 工程用 XcodeGen 管理：`cd ios && xcodegen generate`，然后打开 `SimpleBlog.xcodeproj` 运行；细节与后端要求见 [ios/README.md](ios/README.md)。
 
+已构建好的未签名 IPA 在 [Release](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned) 下载，用 Sideloadly / AltStore 重签后安装，或 TrollStore 直接安装。
+
 ## 功能
 
 | 模块 | 说明 |

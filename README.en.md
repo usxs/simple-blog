@@ -97,6 +97,8 @@ On phones the sidebar collapses into a **liquid-glass bottom bar** that hides on
 
 The project is generated with XcodeGen: run `cd ios && xcodegen generate`, open `SimpleBlog.xcodeproj`, and press Run. See [ios/README.en.md](ios/README.en.md) for details and backend requirements.
 
+Prebuilt unsigned IPAs are published to the [release](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned); re-sign with Sideloadly / AltStore before installing, or install directly with TrollStore.
+
 ## Features
 
 | Area | Description |

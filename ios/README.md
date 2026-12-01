@@ -24,6 +24,25 @@
 | 工程生成 | [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.4x |
 | 后端 | v3.2+；仅用账号密码时 v3.1 也可以 |
 
+## 安装包与打包
+
+已构建好的未签名 IPA（arm64，iOS 17+）在 [Release](https://github.com/usxs/simple-blog/releases/tag/ios-unsigned)：
+
+- `SimpleBlog-unsigned.ipa` 与同名 `.sha256` 校验文件
+- 未签名包不能直接双击安装，任选一种方式：
+  - **Sideloadly / AltStore / SideStore**：导入 IPA，用自己的 Apple ID 重签后安装（免费账号 7 天有效，付费开发者 1 年）
+  - **TrollStore**：支持的系统上可直接安装未签名 IPA
+  - **自有开发者证书**：用 Xcode 打开工程直接 Run，或用 `xcodebuild -exportArchive` 导出签名包
+
+本机有 Xcode 时也可以一条命令重新构建：
+
+```bash
+cd ios
+./scripts/build-ipa.sh          # 产物：ios/SimpleBlog-unsigned.ipa
+```
+
+需要 Xcode 16+ 和 `xcodegen`。CI 里由 `.github/workflows/ios-ipa.yml` 在 macOS runner 上自动构建，push 改动到 `ios/**` 后会覆盖更新 Release 资源。
+
 ## 生成工程并运行
 
 ```bash
