@@ -363,14 +363,21 @@ struct ModuleHero: View {
     let titlePulse: CGFloat
 
     private var pull: CGFloat { max(0, offset) }
+    private var scrolled: CGFloat { min(max(-offset, 0), 300) }
+    private var heroScale: CGFloat {
+        (titlePulse + min(pull / 900, 0.06)) * (1 - scrolled / 1600)
+    }
+    private var heroFade: Double {
+        1 - Double(scrolled / 600)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.system(size: 32, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
-                .scaleEffect((titlePulse + min(pull / 900, 0.06)) * (1 - min(max(-offset, 0), 300) / 1600))
-                .opacity(1 - Double(min(max(-offset, 0), 300) / 600))
+                .scaleEffect(heroScale)
+                .opacity(heroFade)
             HStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.system(size: 11, weight: .semibold))
