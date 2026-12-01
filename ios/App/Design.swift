@@ -361,7 +361,7 @@ extension View {
     @ViewBuilder
     func decimalKeyboard() -> some View {
         #if os(iOS)
-        self.decimalKeyboard()
+        self.keyboardType(.decimalPad)
         #else
         self
         #endif
@@ -371,7 +371,7 @@ extension View {
     @ViewBuilder
     func urlKeyboard() -> some View {
         #if os(iOS)
-        self.urlKeyboard()
+        self.keyboardType(.URL)
         #else
         self
         #endif
@@ -381,7 +381,7 @@ extension View {
     @ViewBuilder
     func noAutocapitalization() -> some View {
         #if os(iOS)
-        self.noAutocapitalization()
+        self.textInputAutocapitalization(.never)
         #else
         self
         #endif
