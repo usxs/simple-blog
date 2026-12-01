@@ -1,0 +1,4 @@
+SimpleBlogKit/.build/
+SimpleBlog.xcodeproj/
+.DS_Store
+*.xcuserstate

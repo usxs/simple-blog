@@ -116,6 +116,12 @@
 | ![移动端文章](docs/screenshots/mobile-article.png) | ![移动端友链](docs/screenshots/mobile-links.png) |
 | <sub>手机文章详情：正文、代码块自适应宽度</sub> | <sub>手机友链：卡片单列，右上角申请入口</sub> |
 
+### iOS App
+
+`ios/` 里是原生客户端（SwiftUI + 模块化网络层，iOS 17+）：首次打开填写自己的后端域名，用账号密码 + 两步验证码登录；后端 v3.2+ 配置好通行密钥后，也可以走「系统浏览器中转 + 一次性授权码」用通行密钥登录。登录后可浏览、搜索、预览 Markdown、写文章、传图、编辑与删除，会话保存在钥匙串。
+
+工程用 XcodeGen 管理：`cd ios && xcodegen generate`，然后打开 `SimpleBlog.xcodeproj` 运行；细节与后端要求见 [ios/README.md](ios/README.md)。
+
 ## 功能
 
 | 模块 | 说明 |
@@ -207,6 +213,7 @@ simple-blog/
 │   │   └── ssr.js            # 进程内 SSR：文章页 / 栏目页 / meta
 │   ├── backend/
 │   │   ├── auth.js           # 账密、会话、限流、CSRF、两步验证、通行密钥
+│   │   ├── app-auth.js       # App 登录中转页与一次性授权码
 │   │   ├── captcha.js        # 评论验证码
 │   │   ├── storage.js        # 存储分发：按 STORE 选 file / sqlite
 │   │   ├── storage-file.js   # V1 文件存储：Markdown + JSON
@@ -245,6 +252,7 @@ simple-blog/
 │   ├── robots.txt
 │   ├── _redirects
 │   └── functions/            # Pages Functions：文章页 / 列表页 SSR、sitemap 代理、部署版本端点
+├── ios/                      # 原生 iOS App：SwiftUI + SimpleBlogKit（XcodeGen 管理）
 └── docs/
     ├── DEPLOY.md             # 详细部署与排障
     ├── API.md                # 接口速查

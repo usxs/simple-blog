@@ -3,6 +3,19 @@
 本项目的所有重要变更记录在此文件中，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.2.0-v3] - 2026-12-01
+
+### 新增
+
+- 原生 iOS 客户端（`ios/`）：SwiftUI + SwiftPM 网络层，首次打开填写后端域名，账号密码 + 两步验证码登录；可浏览、搜索、Markdown 预览、写文章、传图、编辑与删除，会话保存在钥匙串
+- App 登录中转：`GET /app-login` 自包含登录页（账密 / 通行密钥）+ `POST /api/auth/app/code` 一次性授权码 + `POST /api/auth/app/exchange` 换会话；解决通行密钥只能在系统浏览器里使用、Cookie 无法回传 App 的问题
+- `GET /api/auth/app/status`：供客户端探测后端是否支持 App 中转登录
+
+### 说明
+
+- 通行密钥在 iOS 上仍由系统浏览器（`ASWebAuthenticationSession`）完成，App 只接收一次性授权码，不接触 WebAuthn 私钥或 Cookie
+- 授权码 60 秒过期、一次性使用；建码每分钟 20 次、兑换每分钟 40 次；回调白名单限定 `simpleblog://`（可用 `APP_AUTH_REDIRECTS` 扩展）
+
 ## [3.1.0-v3] - 2026-11-27
 
 ### 新增

@@ -14,6 +14,7 @@ const {
 } = require('./backend/captcha');
 
 const auth = require('./backend/auth');
+const appAuth = require('./backend/app-auth');
 const { buildSitemap, PUBLIC_SITE_URL } = require('./backend/sitemap');
 const site = require('./backend/site');
 const { fetchProbeServers } = require('./backend/probe-source');
@@ -347,6 +348,11 @@ const server = http.createServer((req, res) => {
   // /markdown.js 前后台共用同一份实现（两边文件完全一致），无需拆分路径
   if (req.method === 'GET' && pathname === '/markdown.js') {
     return serveSingleFile(res, path.join(ROOT_DIR, 'markdown.js'), MIME_MAP['.js']);
+  }
+
+  // 1.9 App 登录中转页：必须在主站 SPA 兜底（2.5）之前，否则会被当成前端路由
+  if (req.method === 'GET' && pathname === '/app-login') {
+    return appAuth.handleLoginPage(req, res);
   }
 
   // 1.8 主站静态资源（V3 前后端不分离：index.html 引用的 /app.js、/style.css 由本进程发出）
@@ -773,6 +779,16 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify({ ok: false, error: '拒绝跨站请求' }));
     }
     return auth.handlePasskeyLogin(req, res);
+  }
+
+  if (req.method === 'GET' && pathname === '/api/auth/app/status') {
+    return appAuth.handleStatus(req, res);
+  }
+  if (req.method === 'POST' && pathname === '/api/auth/app/code') {
+    return appAuth.handleCreateCode(req, res);
+  }
+  if (req.method === 'POST' && pathname === '/api/auth/app/exchange') {
+    return appAuth.handleExchange(req, res);
   }
 
   // 3.13 会话管理（需登录）

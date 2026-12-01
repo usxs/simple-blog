@@ -91,6 +91,12 @@ On phones the sidebar collapses into a **liquid-glass bottom bar** that hides on
 | ![Mobile post](docs/screenshots/mobile-article.png) | ![Mobile links](docs/screenshots/mobile-links.png) |
 | <sub>Article body and code blocks reflow to the width</sub> | <sub>One-card-per-row list with the apply button on top</sub> |
 
+### iOS app
+
+`ios/` is a native client (SwiftUI plus a modular networking layer, iOS 17+). On first launch you enter your own backend domain and sign in with username, password and a TOTP code; once the backend is on v3.2+ with a passkey registered, the same screen can sign in with a passkey through a system-browser handoff and a one-time code. After signing in you can browse, search, preview Markdown, write posts, upload images, edit and delete; the session lives in the Keychain.
+
+The project is generated with XcodeGen: run `cd ios && xcodegen generate`, open `SimpleBlog.xcodeproj`, and press Run. See [ios/README.en.md](ios/README.en.md) for details and backend requirements.
+
 ## Features
 
 | Area | Description |
@@ -180,6 +186,7 @@ simple-blog/
 │   │   └── ssr.js            # in-process SSR: posts, section pages, meta
 │   ├── backend/
 │   │   ├── auth.js           # password, sessions, rate limit, CSRF, 2FA, passkeys
+│   │   ├── app-auth.js       # app login handoff page and one-time codes
 │   │   ├── captcha.js        # comment captcha
 │   │   ├── storage.js        # storage dispatch: file or sqlite, per STORE
 │   │   ├── storage-file.js   # V1 file storage: Markdown + JSON
@@ -219,6 +226,7 @@ simple-blog/
 │   ├── robots.txt
 │   ├── _redirects
 │   └── functions/            # Pages Functions: SSR for posts/lists, sitemap proxy, /version
+├── ios/                      # native iOS app: SwiftUI + SimpleBlogKit (XcodeGen)
 └── docs/
     ├── DEPLOY.md             # detailed deployment and troubleshooting
     ├── API.md                # API reference

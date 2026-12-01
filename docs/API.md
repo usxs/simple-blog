@@ -120,6 +120,38 @@ POST /api/admin/site
 
 成功返回 `200 {"ok":true,"username":"…"}` 并下发会话 Cookie；失败 `401`。
 
+### App 登录中转（iOS 客户端）
+
+给原生 App 用的一次性授权码流程，解决「通行密钥只能在系统浏览器里用、Cookie 回不到 App」的问题。需要后端 v3.2+。
+
+`GET /app-login?redirect=simpleblog://auth&state=<state>`
+
+自包含的登录页（无外部资源）：账号密码 + 两步验证码，或「使用通行密钥」；已登录时直接换码回跳。`redirect` 只接受 `simpleblog://` 前缀（可用环境变量 `APP_AUTH_REDIRECTS` 追加，逗号分隔），非法值返回 `400`；`state` 原样带回。
+
+`GET /api/auth/app/status`
+
+返回 `{"ok":true,"enabled":true,"version":"3.2.0"}`，App 用它决定是否显示通行密钥入口。
+
+`POST /api/auth/app/code`
+
+需要已登录（在中转页里就是刚登录的会话）。请求 `{"redirect":"simpleblog://auth","state":"…"}`，返回：
+
+```json
+{ "ok": true, "code": "…", "redirect": "simpleblog://auth?code=…&state=…", "expiresIn": 60 }
+```
+
+授权码一次性、60 秒过期；每分钟最多 20 次。
+
+`POST /api/auth/app/exchange`
+
+公开接口，用授权码换会话。请求 `{"code":"…"}`，成功返回：
+
+```json
+{ "ok": true, "username": "admin", "token": "<64 位十六进制会话值>" }
+```
+
+失败 `400` / `401`；每分钟最多 40 次。App 之后把 `token` 作为 `Cookie: console_session=<token>` 随请求发送即可。
+
 `footer` 是页脚备案信息（三个备案号留空即整枚徽章隐藏，前台只显示图标，悬停看号码、点击跳官方查询页；`copyright=false` 时连版权行一起隐藏）；`socials` 是首页标题下方的社交链接（留空即隐藏该项）。
 两者都在后台「管理 → 页脚与备案 / 社交链接」维护，也支持 `POST /api/admin/site` 局部合并：
 

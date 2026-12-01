@@ -1,0 +1,86 @@
+name: ios-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [v3-monolith]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-ipa.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SimpleBlog.xcodeproj \
+            -scheme SimpleBlog \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build > build.log 2>&1 || { tail -120 build.log; exit 1; }
+          tail -5 build.log
+
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          APP="build/Build/Products/Release-iphoneos/SimpleBlog.app"
+          test -d "$APP"
+          rm -rf Payload SimpleBlog-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/SimpleBlog.app
+          /usr/bin/zip -qry SimpleBlog-unsigned.ipa Payload
+          shasum -a 256 SimpleBlog-unsigned.ipa | tee SimpleBlog-unsigned.ipa.sha256
+          unzip -l SimpleBlog-unsigned.ipa | tail -5
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimpleBlog-unsigned-ipa
+          path: |
+            ios/SimpleBlog-unsigned.ipa
+            ios/SimpleBlog-unsigned.ipa.sha256
+            ios/build.log
+          if-no-files-found: error
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: ios
+        run: |
+          TAG=ios-unsigned
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "iOS 未签名安装包" \
+              --notes "由 GitHub Actions 自动构建的未签名 IPA（arm64，iOS 17+）。
+
+          安装方式：用 Sideloadly / AltStore / SideStore 用自己的 Apple ID 重签后安装，或 TrollStore 直接安装。未签名包无法直接双击安装。
+
+          每次构建会覆盖同名资源。"
+          fi
+          gh release upload "$TAG" SimpleBlog-unsigned.ipa SimpleBlog-unsigned.ipa.sha256 --clobber
