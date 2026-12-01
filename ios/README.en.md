@@ -1,6 +1,6 @@
 # Simple Blog for iOS
 
-A native iOS client: enter your own backend domain, sign in with username + password + TOTP or a passkey, then browse, write, upload images, edit and delete posts from your phone.
+A native iOS client: enter your own backend domain, sign in with username + password + TOTP or a passkey, then browse, write and upload images, and manage every content module plus account security from your phone.
 
 <img src="Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" width="120" alt="App icon">
 
@@ -9,10 +9,14 @@ A native iOS client: enter your own backend domain, sign in with username + pass
 - First launch asks for the backend URL (`https://blog.example.com`, or `http://192.168.1.10:33001` on a LAN), with recent-server history
 - Username/password login with automatic two-factor prompt (TOTP code or backup code)
 - Passkey login: opens the backend's secure handoff page, confirms with Face ID / Touch ID in the system browser, and returns to the app with a one-time code
-- Post list with search (title / tags / body) and pull to refresh
-- Post detail with lightweight Markdown rendering (headings, paragraphs, quotes, lists, code blocks, images, dividers)
+- Home top navigation: floating glass bar, spring-animated tab underlines, two-edge gradient masks, a large title that shrinks and rebounds while scrolling, a search icon that morphs into a field, and text contrast derived from the cover image
+- Post list with search (title / tags / body), pull to refresh and Markdown detail
 - Create, edit, delete and hide posts; comma-separated tags; Markdown preview
 - Pick photos from the library, upload them to the backend and insert the Markdown image syntax
+- Module management: moments, comments (approve / reject / reply), tools, status, quirks; list and form fields come from the backend's `GET /api/admin/modules`
+- Site settings: name, title, subtitle, avatar text, footer filings and social links
+- Security center: change password, change username, two-factor, backup codes, passkeys, login devices (revoke / rename / block)
+- Dark mode plus iOS 18 dark and tinted icons; the in-app avatar always follows the site's avatar text
 - Session stored in the Keychain and cleared on logout; server address and username kept in local settings
 
 ## Requirements
@@ -75,7 +79,7 @@ Select your Team under `Signing & Capabilities`, then run on a device or simulat
 ## Backend requirements
 
 - Username/password login needs no backend changes.
-- The passkey handoff needs backend v3.2+ (`backend/backend/app-auth.js`, routes `/app-login` and `/api/auth/app/*`).
+- The passkey handoff needs backend v3.3+ (`backend/backend/app-auth.js`, routes `/app-login` and `/api/auth/app/*`).
 - Behind a reverse proxy, make sure `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` match your real HTTPS domain, otherwise passkey registration/login verification fails.
 - The callback allowlist only accepts `simpleblog://` by default; set `APP_AUTH_REDIRECTS=myapp://auth` (comma separated) to add schemes.
 - The backend must live at the domain root, not under a subpath like `/blog` — the app relies on root-absolute `/api/*` like the web client does.
@@ -134,7 +138,7 @@ SIMPLEBLOG_TEST_SERVER=http://127.0.0.1:33001 SIMPLEBLOG_TEST_PASSWORD=… swift
 
 ## Known limitations
 
-- Not included: comment moderation, site settings, TOTP enrollment / backup codes, the admin console — those stay in the web admin.
+- Not included: IndexNow / Telegram push, link review, backup and migration, probe nodes — those stay in the web admin.
 - Markdown rendering is a lightweight in-house implementation, not full CommonMark; tables and footnotes fall back to paragraphs.
 - Passkey login depends on the system browser; if no passkey is available, username/password still works.
 - To support LAN HTTP backends, `Info.plist` enables `NSAllowsArbitraryLoads`. If you only deploy HTTPS, remove it before App Store submission to tighten transport security.

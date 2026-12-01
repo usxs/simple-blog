@@ -97,6 +97,48 @@ struct SimpleBlogCheck {
         try expect(!afterDelete.posts.contains { $0.id == savedID }, "删除后列表不含该文章")
         pass("POST /api/delete")
 
+        let modules = try await client.modules()
+        try expect(modules.count >= 6, "模块元数据至少 6 个，实际 \(modules.count)")
+        try expect(modules.contains { $0.key == "posts" }, "包含文章模块")
+        pass("GET /api/admin/modules（\(modules.map(\.key).joined(separator: ","))）")
+
+        let comments = try await client.comments()
+        pass("GET /api/sync?module=comments（\(comments.count) 条）")
+
+        let overview = try await client.adminOverview()
+        try expect(overview.username == username, "overview.username 一致")
+        pass("GET /api/admin/overview（v\(overview.version ?? "?")）")
+
+        let sessions = try await client.sessions()
+        try expect((sessions.sessions ?? []).contains { $0.isCurrent }, "会话列表包含当前设备")
+        pass("GET /api/auth/sessions（\(sessions.sessions?.count ?? 0) 个在线）")
+
+        let passkeyList = try await client.passkeys()
+        pass("GET /api/auth/passkeys（\(passkeyList.passkeys?.count ?? 0) 个通行密钥）")
+
+        // 站点设置：改副标题再改回来
+        let originalSubtitle = site.subtitle
+        var editable = site
+        editable.subtitle = "simpleblog-check \(stamp)"
+        let savedSite = try await client.saveSite(editable)
+        try expect(savedSite.subtitle == editable.subtitle, "站点副标题保存成功")
+        editable.subtitle = originalSubtitle
+        _ = try await client.saveSite(editable)
+        pass("POST /api/admin/site（往返保存）")
+
+        // 配置型模块：新建一条工具再删除
+        let tool = JSONValue.object([
+            "title": .string("冒烟工具 \(stamp)"),
+            "url": .string("https://example.com/\(stamp)"),
+            "desc": .string("由 simpleblog-check 创建"),
+        ])
+        let savedTool = try await client.saveModuleItem(module: "tools", item: tool)
+        guard let toolID = savedTool?.itemIdentifier else {
+            throw CheckError.failed("配置模块保存后没有返回 id")
+        }
+        try await client.deleteModuleItem(module: "tools", id: toolID)
+        pass("配置模块 CRUD（tools/\(toolID)）")
+
         try await client.logout()
         let loggedOut = try await client.authStatus()
         try expect(!loggedOut.authed, "退出后 authed == false")

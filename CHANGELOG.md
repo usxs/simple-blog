@@ -3,6 +3,18 @@
 本项目的所有重要变更记录在此文件中，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.3.0-v3] - 2026-12-01
+
+### 新增
+
+- `GET /api/admin/modules`：内容模块元数据（`key/label/kind/icon/singleton/fields/count`），App 与第三方客户端据此动态生成列表、表单与编辑器，不再把栏目写死在客户端里
+- 上传接口在未设置 `X-Forwarded-Proto` 时按连接是否加密回退（`req.socket.encrypted`），纯 HTTP 部署返回的图片地址不再错写成 `https://`
+
+### 改进
+
+- iOS App v1.1：顶部导航重做（玻璃悬浮顶栏、Tab 双弹簧下划线、两端渐变遮罩、大标题收缩回弹、搜索图标形变、封面主色适配文字明暗）；新增瞬间 / 评论 / 工具 / 状态 / 奇奇怪怪模块管理与站点设置、安全中心（改密码、改用户名、两步验证、备份码、通行密钥、登录设备）
+- 图标支持 iOS 18 深色与着色外观；App 内头像始终跟随站点「头像文字」生成
+
 ## [3.2.0-v3] - 2026-12-01
 
 ### 新增

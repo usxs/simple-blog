@@ -322,6 +322,7 @@ POST /api/admin/site
 
 | 接口 | 说明 |
 | --- | --- |
+| `GET /api/admin/modules` | 内容模块元数据：`{modules:[{key,label,kind,icon,singleton,fields,count}]}`，App / 第三方客户端据此动态渲染列表与表单 |
 | `GET /api/admin/overview` | 汇总数据：`{username, site, totp:{enabled,pending,backupCodesLeft}, passkeys, sessions, dataWritable, version}` |
 | `POST /api/admin/site` | 保存站点信息：`{name, avatarText, title, subtitle, modules, whitelist}`，长度上限 40/2/80/200，栏目 `name` 12 字、`route` 24 位；只传部分字段做局部合并 |
 | `POST /api/auth/change-username` | `{password, username}`；成功后旧会话失效 |
@@ -346,6 +347,32 @@ POST /api/admin/site
 | `GET /api/admin/telegram` | 读取瞬间同步配置：`{enabled, chatId, siteUrl, silent, hasToken, botTokenMasked, updatedAt}`，附带 `synced`（已同步条数） |
 | `POST /api/admin/telegram` | `{enabled, botToken?, chatId, siteUrl?, silent?}`，`botToken` 省略表示不修改；`botToken` 只返回掩码 |
 | `POST /api/admin/telegram/test` | 校验 Bot 并往频道发一条测试消息：`{ok, botUsername, messageId}`；错误会翻成中文原因 |
+
+### 内容模块元数据
+
+`GET /api/admin/modules`（需登录）返回客户端需要知道的所有内容模块，App 依据它动态生成首页栏目、列表与编辑表单：
+
+```json
+{
+  "ok": true,
+  "modules": [
+    {
+      "key": "posts",
+      "label": "文章",
+      "kind": "post",
+      "icon": "book",
+      "singleton": false,
+      "count": 12,
+      "fields": [
+        { "key": "title", "label": "标题", "type": "text", "required": true },
+        { "key": "content", "label": "正文", "type": "markdown", "required": false }
+      ]
+    }
+  ]
+}
+```
+
+`kind` 取值：`post`（文章，列表与全文走 `/api/sync`）、`comment`（评论审核）、`config`（键值配置，如工具 / 状态 / 奇奇怪怪）。`fields[].type` 支持 `text / textarea / markdown / url / number / bool / date / tags`；`count` 是当前条目数。写入仍然使用 `POST /api/save` 与 `POST /api/delete`。
 
 IndexNow 配置优先读取 `data/indexnow.json`（后台写入），没有再回落到环境变量 `INDEXNOW_KEY` / `INDEXNOW_KEY_LOCATION`；配置变化后不需要重启，下一次发布 / 删除文章即生效。
 

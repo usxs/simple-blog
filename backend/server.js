@@ -15,6 +15,7 @@ const {
 
 const auth = require('./backend/auth');
 const appAuth = require('./backend/app-auth');
+const moduleMeta = require('./backend/module-meta');
 const { buildSitemap, PUBLIC_SITE_URL } = require('./backend/sitemap');
 const site = require('./backend/site');
 const { fetchProbeServers } = require('./backend/probe-source');
@@ -557,6 +558,13 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && pathname === '/api/admin/overview') {
     if (!guardAuth(req, res)) return;
     return auth.handleAdminOverview(req, res);
+  }
+
+  // 3.7.0 模块元数据（需登录）: GET /api/admin/modules
+  if (req.method === 'GET' && pathname === '/api/admin/modules') {
+    if (!guardAuth(req, res)) return;
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ok: true, modules: moduleMeta.listModules() }));
   }
 
   // 3.7.1 备份与迁移（需登录）: /api/admin/backup/*
@@ -1236,7 +1244,7 @@ const server = http.createServer((req, res) => {
         finalName = image.uniqueFileName(targetDir, finalName);
         fs.writeFileSync(path.join(targetDir, finalName), fileBuf);
 
-        const proto = req.headers['x-forwarded-proto'] || 'https';
+        const proto = req.headers['x-forwarded-proto'] || (req.socket.encrypted ? 'https' : 'http');
         const host = req.headers['x-forwarded-host'] || req.headers['host'] || ('127.0.0.1:' + PORT);
         const relativeUrl = `${urlPrefix}/${dateFolder}/${finalName}`;
         const fullUrl = `${proto}://${host}${relativeUrl}`;

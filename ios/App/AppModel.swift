@@ -15,11 +15,21 @@ final class AppModel: ObservableObject {
     @Published private(set) var server: ServerAddress?
     @Published private(set) var site = SiteInfo()
     @Published private(set) var username = ""
-    @Published private(set) var posts: [Post] = []
-    @Published private(set) var isLoadingPosts = false
     @Published private(set) var backendVersion: String?
     @Published private(set) var passkeySupported = false
+    @Published private(set) var posts: [Post] = []
+    @Published private(set) var modules: [ContentModule] = []
+    @Published private(set) var moduleItems: [String: [JSONValue]] = [:]
+    @Published private(set) var comments: [Comment] = []
+    @Published private(set) var sessions: SessionOverview?
+    @Published private(set) var passkeys: [PasskeyInfo] = []
+    @Published private(set) var totpEnabled = false
+    @Published private(set) var isLoadingPosts = false
+    @Published private(set) var isLoadingModule = false
     @Published var errorMessage: String?
+    @Published var toast: String?
+    @Published var activeModule: String = "posts"
+    @Published var searchText = ""
 
     private(set) var client: APIClient?
     private let keychain = KeychainSessionStore.shared
@@ -29,10 +39,19 @@ final class AppModel: ObservableObject {
         static let server = "simpleblog.server"
         static let username = "simpleblog.username"
         static let recentServers = "simpleblog.recentServers"
+        static let activeModule = "simpleblog.activeModule"
     }
 
     var serverDisplay: String { server?.display ?? "" }
     var recentServers: [String] { defaults.stringArray(forKey: Keys.recentServers) ?? [] }
+
+    var activeModuleInfo: ContentModule? {
+        modules.first { $0.key == activeModule }
+    }
+
+    func module(_ key: String) -> ContentModule? {
+        modules.first { $0.key == key }
+    }
 
     // MARK: - 启动
 
@@ -52,8 +71,7 @@ final class AppModel: ObservableObject {
             let status = try await api.authStatus()
             if status.authed {
                 username = status.username ?? username
-                await loadSite()
-                await loadPosts()
+                await loadAll()
                 phase = .ready
             } else {
                 phase = .login
@@ -86,8 +104,7 @@ final class AppModel: ObservableObject {
         if status.authed {
             username = status.username ?? ""
             defaults.set(username, forKey: Keys.username)
-            await loadSite()
-            await loadPosts()
+            await loadAll()
             phase = .ready
         } else {
             username = status.username ?? username
@@ -105,8 +122,7 @@ final class AppModel: ObservableObject {
         defaults.set(result.username, forKey: Keys.username)
         defaults.set(client.server.display, forKey: Keys.server)
         self.username = result.username
-        await loadSite()
-        await loadPosts()
+        await loadAll()
         phase = .ready
     }
 
@@ -134,8 +150,7 @@ final class AppModel: ObservableObject {
         defaults.set(result.username, forKey: Keys.username)
         defaults.set(client.server.display, forKey: Keys.server)
         username = result.username
-        await loadSite()
-        await loadPosts()
+        await loadAll()
         phase = .ready
         #else
         throw APIError(kind: .server, message: "通行密钥登录仅支持 iOS")
@@ -155,7 +170,7 @@ final class AppModel: ObservableObject {
             keychain.delete(for: server.display)
         }
         client?.updateToken(nil)
-        posts = []
+        resetContent()
         username = ""
         defaults.removeObject(forKey: Keys.username)
         phase = .login
@@ -166,14 +181,33 @@ final class AppModel: ObservableObject {
         client = nil
         server = nil
         site = SiteInfo()
-        posts = []
+        resetContent()
         username = ""
         errorMessage = nil
         defaults.removeObject(forKey: Keys.server)
         phase = .setup
     }
 
-    // MARK: - 站点与文章
+    private func resetContent() {
+        posts = []
+        modules = []
+        moduleItems = [:]
+        comments = []
+        sessions = nil
+        passkeys = []
+        totpEnabled = false
+        backendVersion = nil
+        searchText = ""
+    }
+
+    // MARK: - 加载
+
+    func loadAll() async {
+        await loadSite()
+        await loadModules()
+        await loadPosts()
+        await loadSecurity()
+    }
 
     func loadSite() async {
         guard let client else { return }
@@ -183,6 +217,23 @@ final class AppModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
         backendVersion = await client.serverVersion()
+    }
+
+    func loadModules() async {
+        guard let client else { return }
+        do {
+            modules = try await client.modules()
+            if modules.contains(where: { $0.key == activeModule }) == false {
+                activeModule = modules.first?.key ?? "posts"
+            }
+            if let stored = defaults.string(forKey: Keys.activeModule),
+               modules.contains(where: { $0.key == stored }) {
+                activeModule = stored
+            }
+        } catch {
+            // 老版本后端没有 /api/admin/modules 时退回内置目录
+            modules = Self.fallbackModules
+        }
     }
 
     func loadPosts() async {
@@ -203,18 +254,85 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func loadModule(_ key: String) async {
+        guard let client else { return }
+        isLoadingModule = true
+        defer { isLoadingModule = false }
+        do {
+            if key == "comments" {
+                comments = try await client.comments()
+            } else if key == "posts" {
+                await loadPosts()
+            } else {
+                moduleItems[key] = try await client.moduleItems(key)
+            }
+        } catch {
+            handle(error)
+        }
+    }
+
+    func selectModule(_ key: String) {
+        guard key != activeModule else { return }
+        activeModule = key
+        searchText = ""
+        defaults.set(key, forKey: Keys.activeModule)
+        Task { await loadModule(key) }
+    }
+
+    func refreshActive() async {
+        await loadModule(activeModule)
+        if let updated = try? await client?.modules() {
+            modules = updated
+        }
+    }
+
+    // MARK: - 内容写入
+
     func save(_ draft: PostDraft) async throws {
         guard let client else {
             throw APIError(kind: .invalidResponse, message: "尚未连接服务器")
         }
         _ = try await client.savePost(draft)
         await loadPosts()
+        await refreshCounts()
     }
 
     func delete(_ post: Post) async throws {
         guard let client else { return }
         try await client.deletePost(id: post.id)
         await loadPosts()
+        await refreshCounts()
+    }
+
+    func saveModuleItem(module: String, item: JSONValue) async throws {
+        guard let client else {
+            throw APIError(kind: .invalidResponse, message: "尚未连接服务器")
+        }
+        _ = try await client.saveModuleItem(module: module, item: item)
+        await loadModule(module)
+        await refreshCounts()
+    }
+
+    func deleteModuleItem(module: String, id: String) async throws {
+        guard let client else { return }
+        try await client.deleteModuleItem(module: module, id: id)
+        await loadModule(module)
+        await refreshCounts()
+    }
+
+    func moderateComment(_ comment: Comment, status: String, replyAuthor: String?, replyContent: String?) async throws {
+        var payload: [String: JSONValue] = [
+            "id": .string(comment.id),
+            "postId": .string(comment.postId ?? ""),
+            "status": .string(status),
+        ]
+        if let replyAuthor, !replyAuthor.isEmpty {
+            payload["replyAuthor"] = .string(replyAuthor)
+        }
+        if let replyContent {
+            payload["replyContent"] = .string(replyContent)
+        }
+        try await saveModuleItem(module: "comments", item: .object(payload))
     }
 
     func uploadImage(data: Data, filename: String) async throws -> String {
@@ -223,6 +341,107 @@ final class AppModel: ObservableObject {
         }
         let result = try await client.uploadImage(data: data, filename: filename)
         return result.markdown ?? "![](\(result.url ?? ""))"
+    }
+
+    private func refreshCounts() async {
+        if let updated = try? await client?.modules() {
+            modules = updated
+        }
+    }
+
+    // MARK: - 站点设置
+
+    func saveSite(_ updated: SiteInfo) async throws {
+        guard let client else { return }
+        site = try await client.saveSite(updated)
+        toast = "站点设置已保存"
+    }
+
+    // MARK: - 账号与安全
+
+    func loadSecurity() async {
+        guard let client else { return }
+        if let list = try? await client.passkeys() {
+            passkeys = list.passkeys ?? []
+            totpEnabled = list.totpEnabled ?? false
+        }
+        sessions = try? await client.sessions()
+    }
+
+    func changePassword(current: String, new: String) async throws {
+        guard let client, let server else { return }
+        if let token = try await client.changePassword(current: current, new: new) {
+            keychain.save(token, for: server.display)
+        }
+        toast = "密码已更新，其他设备需要重新登录"
+    }
+
+    func changeUsername(password: String, newUsername: String) async throws {
+        guard let client else { return }
+        username = try await client.changeUsername(password: password, username: newUsername)
+        defaults.set(username, forKey: Keys.username)
+        toast = "用户名已更新"
+    }
+
+    func totpSetup(password: String) async throws -> TotpSetup {
+        guard let client else {
+            throw APIError(kind: .invalidResponse, message: "尚未连接服务器")
+        }
+        return try await client.totpSetup(password: password)
+    }
+
+    func totpEnable(code: String) async throws -> [String] {
+        guard let client else { return [] }
+        let codes = try await client.totpEnable(code: code)
+        totpEnabled = true
+        await loadSecurity()
+        return codes
+    }
+
+    func totpDisable(password: String) async throws {
+        guard let client else { return }
+        try await client.totpDisable(password: password)
+        totpEnabled = false
+        await loadSecurity()
+        toast = "两步验证已关闭"
+    }
+
+    func regenerateBackupCodes(password: String) async throws -> [String] {
+        guard let client else { return [] }
+        return try await client.regenerateBackupCodes(password: password)
+    }
+
+    func deletePasskey(_ passkey: PasskeyInfo, password: String) async throws {
+        guard let client else { return }
+        try await client.deletePasskey(id: passkey.id, password: password)
+        await loadSecurity()
+        toast = "通行密钥已删除"
+    }
+
+    func revokeSession(_ session: SessionInfo) async throws {
+        guard let client else { return }
+        sessions = try await client.revokeSession(id: session.id)
+        toast = "已下线该设备"
+    }
+
+    @discardableResult
+    func revokeOtherSessions() async throws -> Int {
+        guard let client else { return 0 }
+        let count = try await client.revokeOtherSessions()
+        await loadSecurity()
+        toast = "已下线 \(count) 个其他设备"
+        return count
+    }
+
+    func renameSession(_ session: SessionInfo, label: String) async throws {
+        guard let client else { return }
+        sessions = try await client.renameSession(id: session.id, label: label)
+    }
+
+    func blockSession(_ session: SessionInfo, scope: String, note: String) async throws {
+        guard let client else { return }
+        sessions = try await client.blockSession(id: session.id, scope: scope, note: note)
+        toast = "已封禁该会话"
     }
 
     // MARK: - 工具
@@ -245,9 +464,22 @@ final class AppModel: ObservableObject {
         errorMessage = nil
     }
 
+    func showToast(_ text: String) {
+        toast = text
+    }
+
     private func rememberRecent(_ address: ServerAddress) {
         var list = recentServers.filter { $0 != address.display }
         list.insert(address.display, at: 0)
         defaults.set(Array(list.prefix(5)), forKey: Keys.recentServers)
     }
+
+    static let fallbackModules: [ContentModule] = [
+        ContentModule(key: "posts", label: "文章", kind: "post", icon: "book", fields: []),
+        ContentModule(key: "moments", label: "瞬间", kind: "moment", icon: "message", fields: []),
+        ContentModule(key: "comments", label: "评论", kind: "comment", icon: "bubble.left.and.bubble.right", fields: []),
+        ContentModule(key: "tools", label: "工具", kind: "config", icon: "wrench", fields: []),
+        ContentModule(key: "status", label: "状态", kind: "config", icon: "activity", fields: []),
+        ContentModule(key: "quirky", label: "奇奇怪怪", kind: "config", icon: "heart", fields: []),
+    ]
 }

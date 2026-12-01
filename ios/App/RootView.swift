@@ -14,7 +14,7 @@ struct RootView: View {
             case .login:
                 LoginView()
             case .ready:
-                MainView()
+                HomeView()
             }
         }
         .task {

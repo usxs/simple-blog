@@ -117,15 +117,3 @@ struct ServerSetupView: View {
         }
     }
 }
-
-extension View {
-    /// `navigationBarTitleDisplayMode` 只在 iOS 存在。
-    @ViewBuilder
-    func navigationBarTitleDisplayModeInline() -> some View {
-        #if os(iOS)
-        self.navigationBarTitleDisplayMode(.inline)
-        #else
-        self
-        #endif
-    }
-}
