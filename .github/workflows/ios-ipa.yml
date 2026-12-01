@@ -58,6 +58,15 @@ jobs:
           shasum -a 256 SimpleBlog-unsigned.ipa | tee SimpleBlog-unsigned.ipa.sha256
           unzip -l SimpleBlog-unsigned.ipa | tail -5
 
+      - name: Publish build log on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: ios
+        run: |
+          TAG=ios-unsigned
+          gh release upload "$TAG" build.log --clobber || true
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
