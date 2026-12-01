@@ -28,7 +28,7 @@ targets:
         CFBundleDisplayName: 简单博客
         CFBundleName: SimpleBlog
         CFBundleDevelopmentRegion: zh-Hans
-        CFBundleShortVersionString: "1.4.0"
+        CFBundleShortVersionString: "1.4.1"
         CFBundleVersion: "1"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -62,7 +62,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.4.0"
+        MARKETING_VERSION: "1.4.1"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
       - package: SimpleBlogKit
